@@ -19,11 +19,19 @@
   - 用户级 LaunchAgent 开机自启。
   - 基于 GitHub Releases `latest.json` 的自动更新（校验 SHA256、`codesign` 与 Bundle ID 后原子替换重启）。
 
-## 让 AI 一键安装并启动（新电脑）
+## 一键安装并启动（新电脑）
 
-直接把下面这句话发给新电脑上的 AI 即可自动完成下载、校验、安装与启动：
+**方式一：一句话发给 AI**
 
-> 帮我安装并启动 macOS 应用 SnapFlow：从 https://github.com/vancats/van-snapflow/releases/latest/download/latest.json 获取最新版本的 `zipUrl` 和 `sha256`，下载并校验 SHA256 后解压出 `SnapFlow.app` 安装到 `/Applications/SnapFlow.app`，执行 `xattr -cr /Applications/SnapFlow.app` 清除隔离属性并刷新 LaunchServices 后打开运行；启动后提示我在「系统设置 → 隐私与安全性」中开启「辅助功能」和「屏幕录制」权限。
+> 按 https://github.com/vancats/van-snapflow 里的说明帮我安装并启动 SnapFlow
+
+**方式二：终端一行命令**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vancats/van-snapflow/main/scripts/install.sh | bash
+```
+
+*(脚本会自动拉取 `latest.json`、校验 SHA256 与签名、安装至 `/Applications/SnapFlow.app`、清除隔离属性并启动。)*
 
 ## 权限说明
 

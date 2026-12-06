@@ -256,10 +256,19 @@ struct PreferencesView: View {
                     Divider().opacity(0.5)
 
                     HStack(spacing: 12) {
-                        Text("触发按键")
+                        Text("当前窗口切换")
                             .font(.system(size: 12.5))
                         Spacer()
-                        Picker("", selection: $store.settings.switcherModifier) {
+                        Picker("", selection: Binding(
+                            get: { store.settings.switcherModifier },
+                            set: { newMod in
+                                let oldMod = store.settings.switcherModifier
+                                store.settings.switcherModifier = newMod
+                                if store.settings.allWindowsModifier == newMod {
+                                    store.settings.allWindowsModifier = oldMod
+                                }
+                            }
+                        )) {
                             ForEach(SwitcherModifier.allCases) { mod in
                                 Text("\(mod.symbol) + Tab").tag(mod)
                             }
@@ -270,7 +279,31 @@ struct PreferencesView: View {
                         .disabled(!store.settings.switcherEnabled)
                     }
 
-                    if store.settings.switcherModifier == .command && !accessibilityGranted {
+                    HStack(spacing: 12) {
+                        Text("全部窗口（含隐藏）")
+                            .font(.system(size: 12.5))
+                        Spacer()
+                        Picker("", selection: Binding(
+                            get: { store.settings.allWindowsModifier },
+                            set: { newMod in
+                                let oldMod = store.settings.allWindowsModifier
+                                store.settings.allWindowsModifier = newMod
+                                if store.settings.switcherModifier == newMod {
+                                    store.settings.switcherModifier = oldMod
+                                }
+                            }
+                        )) {
+                            ForEach(SwitcherModifier.allCases) { mod in
+                                Text("\(mod.symbol) + Tab").tag(mod)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 250)
+                        .disabled(!store.settings.switcherEnabled)
+                    }
+
+                    if (store.settings.switcherModifier == .command || store.settings.allWindowsModifier == .command) && !accessibilityGranted {
                         Text("使用 Command + Tab 接管系统切换器需要开启下方「辅助功能」权限。")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.orange)
@@ -296,7 +329,7 @@ struct PreferencesView: View {
                         .disabled(!store.settings.switcherEnabled || abs(store.settings.switcherScale - 1.0) < 0.001)
                     }
 
-                    Text("按住 \(store.settings.switcherModifier.symbol) + Tab 唤出浮窗，按 W 或点击卡片右上角 × 可直接关闭窗口，松开 \(store.settings.switcherModifier.symbol) 立即切换。")
+                    Text("\(store.settings.switcherModifier.symbol)+Tab 切换在屏窗口，\(store.settings.allWindowsModifier.symbol)+Tab 显示全部窗口（含 ⌘H 隐藏），按 W 或 × 关闭，松键立即切换。")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }

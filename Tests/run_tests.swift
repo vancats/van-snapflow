@@ -166,10 +166,16 @@ enum SnapFlowTests {
         let data = try! JSONEncoder().encode(def)
         let decoded = try! JSONDecoder().decode(AppSettings.self, from: data)
         expect(decoded == def, "Settings round-trip codable")
-        expect(decoded.switcherModifier == .option, "Default switcherModifier should be option")
+        expect(decoded.switcherModifier == .command, "Default switcherModifier should be command")
+        expect(decoded.allWindowsModifier == .option, "Default allWindowsModifier should be option")
         expect(decoded.switcherScale == 1.0, "Default switcherScale should be 1.0")
         let clamped = AppSettings(switcherScale: 3.0)
         expect(clamped.switcherScale == 2.0, "switcherScale should clamp upper bound to 2.0")
+
+        // Legacy config without allWindowsModifier migrates to Cmd (visible) + Opt (all incl. hidden)
+        let legacyJSON = #"{"switcherModifier":"option","switcherScale":1.2}"#.data(using: .utf8)!
+        let migrated = try! JSONDecoder().decode(AppSettings.self, from: legacyJSON)
+        expect(migrated.switcherModifier == .command && migrated.allWindowsModifier == .option, "Legacy config migration")
 
         let conflict = def.conflictingAction(for: WindowAction.halfLeft.defaultKeyCombo, excluding: .center)
         expect(conflict == .halfLeft, "Conflict detection should identify halfLeft")

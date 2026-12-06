@@ -4,6 +4,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var hotkeysEnabled: Bool
     var switcherEnabled: Bool
     var switcherModifier: SwitcherModifier
+    var allWindowsModifier: SwitcherModifier
     var switcherScale: Double
     var showMenuBarIcon: Bool
     var autoCheckUpdates: Bool
@@ -13,7 +14,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     static let defaultSettings = AppSettings(
         hotkeysEnabled: true,
         switcherEnabled: true,
-        switcherModifier: .option,
+        switcherModifier: .command,
+        allWindowsModifier: .option,
         switcherScale: 1.0,
         showMenuBarIcon: true,
         autoCheckUpdates: true,
@@ -32,7 +34,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     init(
         hotkeysEnabled: Bool = true,
         switcherEnabled: Bool = true,
-        switcherModifier: SwitcherModifier = .option,
+        switcherModifier: SwitcherModifier = .command,
+        allWindowsModifier: SwitcherModifier = .option,
         switcherScale: Double = 1.0,
         showMenuBarIcon: Bool = true,
         autoCheckUpdates: Bool = true,
@@ -42,6 +45,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.hotkeysEnabled = hotkeysEnabled
         self.switcherEnabled = switcherEnabled
         self.switcherModifier = switcherModifier
+        self.allWindowsModifier = allWindowsModifier == switcherModifier
+            ? (switcherModifier == .option ? .command : .option)
+            : allWindowsModifier
         self.switcherScale = min(max(switcherScale, 0.7), 2.0)
         self.showMenuBarIcon = showMenuBarIcon
         self.autoCheckUpdates = autoCheckUpdates
@@ -54,7 +60,17 @@ struct AppSettings: Codable, Equatable, Sendable {
         let def = AppSettings.defaultSettings
         hotkeysEnabled = try c.decodeIfPresent(Bool.self, forKey: .hotkeysEnabled) ?? def.hotkeysEnabled
         switcherEnabled = try c.decodeIfPresent(Bool.self, forKey: .switcherEnabled) ?? def.switcherEnabled
-        switcherModifier = try c.decodeIfPresent(SwitcherModifier.self, forKey: .switcherModifier) ?? def.switcherModifier
+        if let decodedAll = try c.decodeIfPresent(SwitcherModifier.self, forKey: .allWindowsModifier) {
+            let decodedMain = try c.decodeIfPresent(SwitcherModifier.self, forKey: .switcherModifier) ?? def.switcherModifier
+            switcherModifier = decodedMain
+            allWindowsModifier = decodedAll == decodedMain
+                ? (decodedMain == .option ? .command : .option)
+                : decodedAll
+        } else {
+            // Migrate legacy single-modifier configs to the new defaults (Cmd = visible, Opt = all incl. hidden).
+            switcherModifier = def.switcherModifier
+            allWindowsModifier = def.allWindowsModifier
+        }
         let rawScale = try c.decodeIfPresent(Double.self, forKey: .switcherScale) ?? def.switcherScale
         switcherScale = min(max(rawScale, 0.7), 2.0)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? def.showMenuBarIcon

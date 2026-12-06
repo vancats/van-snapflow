@@ -4,8 +4,7 @@ import Foundation
 
 enum HotKeyEvent: Equatable, Sendable {
     case windowAction(WindowAction)
-    case switcherForward
-    case switcherBackward
+    case switcher(backward: Bool, includeHidden: Bool, modifier: SwitcherModifier)
 }
 
 final class HotKeyManager {
@@ -21,6 +20,7 @@ final class HotKeyManager {
 
     private var cmdTabEventTap: CFMachPort?
     private var cmdTabRunLoopSource: CFRunLoopSource?
+    private var cmdTabIncludeHidden = false
 
     init() {
         installHandler()
@@ -95,19 +95,33 @@ final class HotKeyManager {
         }
 
         if settings.switcherEnabled {
-            switch settings.switcherModifier {
-            case .option, .control:
-                let mod = settings.switcherModifier.carbonModifier
-                let forward = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: mod)
-                let backward = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: mod | UInt32(shiftKey))
-                _ = register(combo: forward, event: .switcherForward)
-                _ = register(combo: backward, event: .switcherBackward)
-            case .command:
-                installCommandTabTap()
+            registerSwitcher(modifier: settings.switcherModifier, includeHidden: false)
+            if settings.allWindowsModifier != settings.switcherModifier {
+                registerSwitcher(modifier: settings.allWindowsModifier, includeHidden: true)
             }
         }
 
         return failures
+    }
+
+    private func registerSwitcher(modifier: SwitcherModifier, includeHidden: Bool) {
+        switch modifier {
+        case .option, .control:
+            let mod = modifier.carbonModifier
+            let forward = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: mod)
+            let backward = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: mod | UInt32(shiftKey))
+            _ = register(
+                combo: forward,
+                event: .switcher(backward: false, includeHidden: includeHidden, modifier: modifier)
+            )
+            _ = register(
+                combo: backward,
+                event: .switcher(backward: true, includeHidden: includeHidden, modifier: modifier)
+            )
+        case .command:
+            cmdTabIncludeHidden = includeHidden
+            installCommandTabTap()
+        }
     }
 
     func suspendAll() {
@@ -202,8 +216,9 @@ final class HotKeyManager {
             }
 
             let isBackward = flags.contains(.maskShift)
+            let includeHidden = manager.cmdTabIncludeHidden
             DispatchQueue.main.async { [weak manager] in
-                manager?.onTrigger?(isBackward ? .switcherBackward : .switcherForward)
+                manager?.onTrigger?(.switcher(backward: isBackward, includeHidden: includeHidden, modifier: .command))
             }
             return nil
         }

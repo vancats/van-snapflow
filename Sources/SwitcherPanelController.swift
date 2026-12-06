@@ -167,11 +167,23 @@ private struct SwitcherCardView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                         .padding(3)
                 } else {
-                    Image(nsImage: item.appIcon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: fallbackIconSize, height: fallbackIconSize)
-                        .opacity(0.88)
+                    VStack(spacing: 6) {
+                        Image(nsImage: item.appIcon)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: fallbackIconSize, height: fallbackIconSize)
+                            .opacity(item.isHiddenOrMinimized ? 0.65 : 0.88)
+                        if item.isHiddenOrMinimized {
+                            Text("已隐藏")
+                                .font(.system(size: max(9.5, round(10.5 * scale)), weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(
+                                    Capsule().fill(Color.primary.opacity(0.09))
+                                )
+                        }
+                    }
                 }
             }
             .frame(height: previewHeight)
@@ -296,13 +308,22 @@ final class SwitcherPanelController {
         }
     }
 
-    func trigger(backward: Bool, triggeredByKeyboard: Bool = true) {
+    func trigger(
+        backward: Bool,
+        includeHidden: Bool = false,
+        modifier: SwitcherModifier? = nil,
+        triggeredByKeyboard: Bool = true
+    ) {
         if isVisible {
             viewModel.moveSelection(by: backward ? -1 : 1)
             return
         }
 
-        let windows = engine.listWindows()
+        if let modifier {
+            viewModel.triggerModifier = modifier
+        }
+
+        let windows = engine.listWindows(includeHidden: includeHidden)
         guard !windows.isEmpty else { return }
 
         let screen = screenUnderMouse() ?? NSScreen.main ?? NSScreen.screens.first

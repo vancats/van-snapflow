@@ -11,6 +11,7 @@ struct SwitchableWindow: Identifiable {
     let windowTitle: String
     let bounds: CGRect
     let appIcon: NSImage
+    let isHiddenOrMinimized: Bool
     var thumbnail: NSImage?
 
     var displayTitle: String {
@@ -25,8 +26,10 @@ final class WindowSwitcherEngine {
         "Spotlight", "SystemUIServer", "loginwindow",
     ]
 
-    func listWindows() -> [SwitchableWindow] {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    func listWindows(includeHidden: Bool = false) -> [SwitchableWindow] {
+        let options: CGWindowListOption = includeHidden
+            ? [.excludeDesktopElements]
+            : [.optionOnScreenOnly, .excludeDesktopElements]
         guard let infoList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
@@ -39,6 +42,7 @@ final class WindowSwitcherEngine {
 
         var results: [SwitchableWindow] = []
         var seenIDs = Set<CGWindowID>()
+        var seenPIDs = Set<pid_t>()
 
         for info in infoList {
             guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
@@ -62,11 +66,20 @@ final class WindowSwitcherEngine {
 
             guard let app = runningApps[pid], app.activationPolicy == .regular else { continue }
 
+            let isOnscreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? false
+            let isHiddenOrMin = app.isHidden || !isOnscreen
             let title = (info[kCGWindowName as String] as? String) ?? ""
+
+            // Off-screen helper/ghost windows without a title from non-hidden apps are usually invisible placeholders.
+            if includeHidden && !isOnscreen && !app.isHidden && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                continue
+            }
+
             let appName = app.localizedName ?? (ownerName.isEmpty ? "App" : ownerName)
             let icon = app.icon ?? NSWorkspace.shared.icon(forFile: "/Applications")
 
             seenIDs.insert(winID)
+            seenPIDs.insert(pid)
             results.append(SwitchableWindow(
                 id: winID,
                 pid: pid,
@@ -74,8 +87,36 @@ final class WindowSwitcherEngine {
                 windowTitle: title,
                 bounds: bounds,
                 appIcon: icon,
+                isHiddenOrMinimized: isHiddenOrMin,
                 thumbnail: nil
             ))
+        }
+
+        // Ensure every Cmd+H hidden regular app appears even if CGWindowList omitted its windows.
+        if includeHidden {
+            for app in NSWorkspace.shared.runningApplications {
+                let pid = app.processIdentifier
+                guard pid != selfPID,
+                      app.activationPolicy == .regular,
+                      app.isHidden,
+                      !seenPIDs.contains(pid) else {
+                    continue
+                }
+                let syntheticID = CGWindowID(0x8000_0000 | UInt32(bitPattern: pid))
+                let appName = app.localizedName ?? "App"
+                let icon = app.icon ?? NSWorkspace.shared.icon(forFile: "/Applications")
+                seenPIDs.insert(pid)
+                results.append(SwitchableWindow(
+                    id: syntheticID,
+                    pid: pid,
+                    appName: appName,
+                    windowTitle: "",
+                    bounds: .zero,
+                    appIcon: icon,
+                    isHiddenOrMinimized: true,
+                    thumbnail: nil
+                ))
+            }
         }
 
         return results
@@ -85,11 +126,12 @@ final class WindowSwitcherEngine {
         for windows: [SwitchableWindow],
         onUpdate: @escaping @MainActor (CGWindowID, NSImage) -> Void
     ) -> Task<Void, Never>? {
-        guard PermissionHelper.isScreenRecordingGranted, !windows.isEmpty else {
+        let onScreenWindows = windows.filter { !$0.isHiddenOrMinimized }
+        guard PermissionHelper.isScreenRecordingGranted, !onScreenWindows.isEmpty else {
             return nil
         }
 
-        let targetIDs = Set(windows.map(\.id))
+        let targetIDs = Set(onScreenWindows.map(\.id))
 
         return Task.detached(priority: .userInitiated) {
             guard #available(macOS 14.0, *) else { return }

@@ -46,10 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             switch event {
             case .windowAction(let action):
                 self.tilingEngine.perform(action)
-            case .switcherForward:
-                self.switcherController.trigger(backward: false, triggeredByKeyboard: true)
-            case .switcherBackward:
-                self.switcherController.trigger(backward: true, triggeredByKeyboard: true)
+            case .switcher(let backward, let includeHidden, let modifier):
+                self.switcherController.trigger(
+                    backward: backward,
+                    includeHidden: includeHidden,
+                    modifier: modifier,
+                    triggeredByKeyboard: true
+                )
             }
         }
 
@@ -125,11 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if statusItem == nil {
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
                 if let btn = item.button {
-                    btn.image = NSImage(
-                        systemSymbolName: "rectangle.split.2x2",
-                        accessibilityDescription: "SnapFlow"
-                    )
-                    btn.image?.isTemplate = true
+                    btn.image = makeMenuBarIcon()
                     btn.toolTip = "SnapFlow 窗口分屏与切换"
                 }
                 item.menu = buildStatusMenu()
@@ -139,6 +138,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
+    }
+
+    private func makeMenuBarIcon() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { _ in
+            NSColor.labelColor.setFill()
+            NSColor.labelColor.setStroke()
+
+            // Crisp asymmetric 3-tile window icon matching SnapFlow's AppIcon
+            let leftTile = NSRect(x: 1.5, y: 2.5, width: 7.2, height: 13.0)
+            NSBezierPath(roundedRect: leftTile, xRadius: 2.0, yRadius: 2.0).fill()
+
+            let topRight = NSRect(x: 10.3, y: 9.7, width: 6.2, height: 5.8)
+            NSBezierPath(roundedRect: topRight, xRadius: 1.6, yRadius: 1.6).fill()
+
+            let bottomRight = NSRect(x: 10.3, y: 2.5, width: 6.2, height: 5.6)
+            let brPath = NSBezierPath(roundedRect: bottomRight, xRadius: 1.6, yRadius: 1.6)
+            brPath.lineWidth = 1.4
+            brPath.stroke()
+
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private func buildStatusMenu() -> NSMenu {

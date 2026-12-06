@@ -76,7 +76,11 @@ struct AppSettings: Codable, Equatable, Sendable {
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? def.showMenuBarIcon
         autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? def.autoCheckUpdates
         updateRepo = try c.decodeIfPresent(String.self, forKey: .updateRepo) ?? def.updateRepo
-        shortcuts = try c.decodeIfPresent([String: KeyCombo].self, forKey: .shortcuts) ?? def.shortcuts
+        var decodedShortcuts = try c.decodeIfPresent([String: KeyCombo].self, forKey: .shortcuts) ?? def.shortcuts
+        if decodedShortcuts[WindowAction.missionControl.rawValue] == nil && decodedShortcuts.count == 14 {
+            decodedShortcuts[WindowAction.missionControl.rawValue] = WindowAction.missionControl.defaultKeyCombo
+        }
+        shortcuts = decodedShortcuts
     }
 
     func combo(for action: WindowAction) -> KeyCombo? {

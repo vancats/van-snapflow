@@ -35,6 +35,12 @@ enum PermissionHelper {
 
 final class WindowTilingEngine {
     func perform(_ action: WindowAction) {
+        if action == .missionControl {
+            let url = URL(fileURLWithPath: "/System/Applications/Mission Control.app")
+            NSWorkspace.shared.open(url)
+            return
+        }
+
         guard PermissionHelper.isAccessibilityTrusted else {
             PermissionHelper.promptAccessibilityIfNeeded()
             return

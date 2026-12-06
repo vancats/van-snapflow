@@ -56,7 +56,7 @@ struct PreferencesView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .frame(width: 740, height: 492)
+        .frame(width: 740, height: 520)
         .onDisappear {
             stopRecording(resumeHotKeys: true)
         }
@@ -145,7 +145,7 @@ struct PreferencesView: View {
             HStack(alignment: .top, spacing: 14) {
                 VStack(spacing: 12) {
                     sectionCard(title: "基础与半屏") {
-                        actionRows([.center, .fullscreen, .halfLeft, .halfRight, .halfTop, .halfBottom])
+                        actionRows([.center, .fullscreen, .missionControl, .halfLeft, .halfRight, .halfTop, .halfBottom])
                     }
                 }
                 .frame(maxWidth: .infinity)

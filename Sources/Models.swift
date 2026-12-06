@@ -88,6 +88,7 @@ enum SwitcherModifier: String, CaseIterable, Codable, Identifiable, Sendable {
 enum WindowAction: String, CaseIterable, Codable, Identifiable, Sendable {
     case center
     case fullscreen
+    case missionControl
     case halfLeft
     case halfRight
     case halfTop
@@ -107,6 +108,7 @@ enum WindowAction: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .center: return "居中"
         case .fullscreen: return "最大化"
+        case .missionControl: return "调度中心"
         case .halfLeft: return "左半屏"
         case .halfRight: return "右半屏"
         case .halfTop: return "上半屏"
@@ -126,6 +128,7 @@ enum WindowAction: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .center: return "Center"
         case .fullscreen: return "Fullscreen"
+        case .missionControl: return "Mission Control"
         case .halfLeft: return "Half Left"
         case .halfRight: return "Half Right"
         case .halfTop: return "Half Top"
@@ -151,6 +154,8 @@ enum WindowAction: String, CaseIterable, Codable, Identifiable, Sendable {
             return KeyCombo(keyCode: UInt32(kVK_ANSI_C), carbonModifiers: optCmd)
         case .fullscreen:
             return KeyCombo(keyCode: UInt32(kVK_ANSI_F), carbonModifiers: optCmd)
+        case .missionControl:
+            return KeyCombo(keyCode: UInt32(kVK_UpArrow), carbonModifiers: UInt32(controlKey))
         case .halfLeft:
             return KeyCombo(keyCode: UInt32(kVK_LeftArrow), carbonModifiers: optCmd)
         case .halfRight:
@@ -187,7 +192,7 @@ enum WindowAction: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     static let leftColumnActions: [WindowAction] = [
-        .center, .fullscreen,
+        .center, .fullscreen, .missionControl,
         .halfLeft, .halfRight, .halfTop, .halfBottom,
         .nextThird, .previousThird, .firstTwoThirds, .lastTwoThirds,
     ]
@@ -228,7 +233,7 @@ enum WindowLayoutCalculator {
                 height: ch
             )
 
-        case .fullscreen:
+        case .fullscreen, .missionControl:
             return visibleFrame
 
         case .halfLeft:

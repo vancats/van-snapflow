@@ -20,7 +20,7 @@ struct SwitchableWindow: Identifiable {
     }
 }
 
-final class WindowSwitcherEngine {
+final class WindowSwitcherEngine: @unchecked Sendable {
     private static let excludedOwners: Set<String> = [
         "Window Server", "Dock", "Control Center", "Notification Center",
         "Spotlight", "SystemUIServer", "loginwindow",
@@ -184,25 +184,36 @@ final class WindowSwitcherEngine {
     }
 
     func focusWindow(_ item: SwitchableWindow) {
-        if let app = NSRunningApplication(processIdentifier: item.pid) {
-            if app.isHidden {
-                app.unhide()
-            }
-            app.activate(options: [.activateAllWindows])
+        let app = NSRunningApplication(processIdentifier: item.pid)
+        let appElement = AXUIElementCreateApplication(item.pid)
+        let wasHidden = app?.isHidden == true || item.isHiddenOrMinimized
+
+        if wasHidden {
+            AXUIElementSetAttributeValue(appElement, kAXHiddenAttribute as CFString, kCFBooleanFalse)
+            app?.unhide()
+        }
+
+        AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        app?.activate(options: [.activateAllWindows])
+
+        if wasHidden, let bundleURL = app?.bundleURL {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            cfg.hides = false
+            NSWorkspace.shared.openApplication(at: bundleURL, configuration: cfg) { _, _ in }
         }
 
         guard PermissionHelper.isAccessibilityTrusted else { return }
 
-        let appElement = AXUIElementCreateApplication(item.pid)
-        var windowsRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
-              let axWindows = windowsRef as? [AXUIElement],
-              !axWindows.isEmpty else {
-            return
+        var axWindows = fetchAXWindows(of: appElement)
+        if axWindows.isEmpty && wasHidden {
+            Thread.sleep(forTimeInterval: 0.04)
+            axWindows = fetchAXWindows(of: appElement)
         }
+        guard !axWindows.isEmpty else { return }
 
-        let matched = findMatchingAXWindow(for: item, in: axWindows) ?? axWindows.first
-        guard let targetWindow = matched else { return }
+        let targetWindow = findMatchingAXWindow(for: item, in: axWindows) ?? axWindows.first
+        guard let targetWindow else { return }
 
         var minimizedRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, &minimizedRef) == .success,
@@ -211,6 +222,16 @@ final class WindowSwitcherEngine {
         }
         AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
         AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    }
+
+    private func fetchAXWindows(of appElement: AXUIElement) -> [AXUIElement] {
+        var windowsRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+              let axWindows = windowsRef as? [AXUIElement] else {
+            return []
+        }
+        return axWindows
     }
 
     @discardableResult

@@ -22,10 +22,11 @@ enum SnapFlowTests {
     }
 
     static func testAll14DefaultHotkeys() {
-        expect(WindowAction.allCases.count == 14, "Must have exactly 14 window actions from screenshot")
+        expect(WindowAction.allCases.count == 15, "Must have 15 window actions including missionControl")
         let expectedDisplays: [WindowAction: String] = [
             .center: "⌥⌘C",
             .fullscreen: "⌥⌘F",
+            .missionControl: "⌃↑",
             .halfLeft: "⌥⌘←",
             .halfRight: "⌥⌘→",
             .halfTop: "⌥⌘↑",

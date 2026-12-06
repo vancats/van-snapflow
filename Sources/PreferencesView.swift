@@ -29,14 +29,6 @@ struct PreferencesView: View {
             }
         }
 
-        var subtitle: String {
-            switch self {
-            case .tile: return "Tile"
-            case .tab: return "Tab"
-            case .update: return "Update"
-            }
-        }
-
         var icon: String {
             switch self {
             case .tile: return "rectangle.split.2x2"
@@ -65,59 +57,30 @@ struct PreferencesView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                Divider()
-
-                HStack(spacing: 10) {
-                    if let msg = store.statusMessage, !msg.isEmpty {
-                        Text(msg)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Button("打开配置文件") {
-                        openConfigFile()
-                    }
-                    .controlSize(.small)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
             }
         }
-        .frame(width: 780, height: 530)
+        .frame(width: 740, height: 472)
         .onDisappear {
             stopRecording(resumeHotKeys: true)
         }
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("SnapFlow")
-                .font(.system(size: 15, weight: .semibold))
-                .padding(.horizontal, 12)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
-
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(PrefTab.allCases) { tab in
                 let active = selectedTab == tab
                 Button {
                     stopRecording(resumeHotKeys: true)
                     selectedTab = tab
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 9) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 14, weight: .medium))
-                            .frame(width: 20)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .frame(width: 18)
                             .foregroundStyle(active ? .white : .secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(tab.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(active ? .white : .primary)
-                            Text(tab.subtitle)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(active ? Color.white.opacity(0.8) : .secondary)
-                        }
+                        Text(tab.title)
+                            .font(.system(size: 13, weight: active ? .semibold : .regular))
+                            .foregroundStyle(active ? .white : .primary)
                         Spacer()
                     }
                     .padding(.horizontal, 10)
@@ -137,21 +100,35 @@ struct PreferencesView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 12)
-                .padding(.bottom, 12)
+                .padding(.bottom, 14)
         }
-        .padding(.horizontal, 8)
-        .frame(width: 152)
+        .padding(.horizontal, 10)
+        .padding(.top, 14)
+        .frame(width: 136)
         .frame(maxHeight: .infinity)
-        .background(Color.primary.opacity(0.03))
+        .background(Color.primary.opacity(0.025))
     }
 
     private var tileTab: some View {
         VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Toggle("启用窗口分屏快捷键", isOn: $store.settings.hotkeysEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 13, weight: .medium))
+                Spacer()
+                Button("恢复默认") {
+                    stopRecording(resumeHotKeys: false)
+                    store.restoreDefaultShortcuts()
+                }
+                .controlSize(.small)
+            }
+
             if !accessibilityGranted {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("分屏需要「辅助功能」权限才能移动与缩放其他应用窗口")
+                    Text("分屏需要「辅助功能」权限才能调整其他应用窗口")
                         .font(.system(size: 12))
                     Spacer()
                     Button("前往授权") {
@@ -165,58 +142,45 @@ struct PreferencesView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
             }
 
-            HStack(alignment: .top, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(WindowAction.leftColumnActions) { action in
-                        hotkeyRow(for: action)
-                        if action == .fullscreen || action == .halfBottom {
-                            Spacer().frame(height: 4)
-                        }
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 12) {
+                    sectionCard(title: "基础与半屏") {
+                        actionRows([.center, .fullscreen, .halfLeft, .halfRight, .halfTop, .halfBottom])
                     }
                 }
                 .frame(maxWidth: .infinity)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("四分角布局")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 2)
-                    ForEach(WindowAction.rightColumnActions) { action in
-                        hotkeyRow(for: action)
+                VStack(spacing: 12) {
+                    sectionCard(title: "四分角") {
+                        actionRows([.upperLeft, .upperRight, .lowerLeft, .lowerRight])
                     }
-
-                    Spacer().frame(height: 16)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("提示")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Text("• 点击快捷键胶囊即可重新录制，按 Esc 或点击空白处取消。")
+                    sectionCard(title: "三分屏") {
+                        actionRows([.nextThird, .previousThird, .firstTwoThirds, .lastTwoThirds])
                     }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
                 }
                 .frame(maxWidth: .infinity)
             }
 
-            Divider()
+            Text(store.statusMessage ?? "点击右侧键帽即可重新录制快捷键，按 Esc 或点击空白处取消。")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(20)
+    }
 
-            HStack {
-                Toggle("启用窗口分屏快捷键", isOn: $store.settings.hotkeysEnabled)
-                Spacer()
-                Button("恢复默认") {
-                    stopRecording(resumeHotKeys: false)
-                    store.restoreDefaultShortcuts()
+    private func actionRows(_ actions: [WindowAction]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { idx, action in
+                hotkeyRow(for: action)
+                if idx < actions.count - 1 {
+                    Divider().opacity(0.5)
                 }
             }
         }
-        .padding(18)
     }
 
     private func hotkeyRow(for action: WindowAction) -> some View {
@@ -224,14 +188,11 @@ struct PreferencesView: View {
         let combo = store.settings.combo(for: action)
 
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(action.title)
-                    .font(.system(size: 12.5, weight: .medium))
-                Text(action.englishSubtitle)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(width: 98, alignment: .leading)
+            Text(action.title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(store.settings.hotkeysEnabled ? .primary : .secondary)
+
+            Spacer(minLength: 8)
 
             Button {
                 if isRecording {
@@ -240,78 +201,124 @@ struct PreferencesView: View {
                     startRecording(for: action)
                 }
             } label: {
-                Text(isRecording ? "请按快捷键…" : (combo?.displayString ?? "未设置"))
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
+                Text(isRecording ? "请按键…" : (combo?.displayString ?? "未设置"))
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(isRecording ? Color.white : (combo == nil ? .secondary : .primary))
+                    .frame(minWidth: 74)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(isRecording ? Color.accentColor : Color.primary.opacity(0.08))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(
+                                isRecording ? Color.accentColor : Color.primary.opacity(0.12),
+                                lineWidth: 1
+                            )
+                    )
             }
-            .buttonStyle(.bordered)
-            .tint(isRecording ? .accentColor : nil)
+            .buttonStyle(.plain)
             .disabled(!store.settings.hotkeysEnabled)
 
-            if combo != nil {
-                Button {
-                    stopRecording(resumeHotKeys: false)
-                    store.settings.setCombo(nil, for: action)
-                    store.statusMessage = "已清除「\(action.title)」快捷键"
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("清除快捷键")
-                .disabled(!store.settings.hotkeysEnabled)
+            Button {
+                stopRecording(resumeHotKeys: false)
+                store.settings.setCombo(nil, for: action)
+                store.statusMessage = "已清除「\(action.title)」快捷键"
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .opacity(combo == nil ? 0 : 0.7)
+            .disabled(!store.settings.hotkeysEnabled || combo == nil)
+            .help("清除快捷键")
         }
+        .padding(.vertical, 6)
     }
 
     private var windowTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            GroupBox("窗口预览切换 (Tab)") {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionCard(title: "窗口预览切换") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle("启用 Option + Tab 缩略图窗口切换器", isOn: $store.settings.switcherEnabled)
-                    Text("按住 ⌥ + Tab 唤出跨应用窗口缩略图浮窗，继续按 Tab / Shift+Tab 或方向键选择，按 W 或点击卡片右上角 × 可直接关闭窗口，松开 ⌥ 立即聚焦目标窗口。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text("启用窗口缩略图切换器")
+                            .font(.system(size: 13))
+                        Spacer()
+                        Toggle("", isOn: $store.settings.switcherEnabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
 
-                    Divider()
+                    Divider().opacity(0.5)
+
+                    HStack(spacing: 12) {
+                        Text("触发按键")
+                            .font(.system(size: 12.5))
+                        Spacer()
+                        Picker("", selection: $store.settings.switcherModifier) {
+                            ForEach(SwitcherModifier.allCases) { mod in
+                                Text("\(mod.symbol) + Tab").tag(mod)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 250)
+                        .disabled(!store.settings.switcherEnabled)
+                    }
+
+                    if store.settings.switcherModifier == .command && !accessibilityGranted {
+                        Text("使用 Command + Tab 接管系统切换器需要开启下方「辅助功能」权限。")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.orange)
+                    }
+
+                    Divider().opacity(0.5)
 
                     HStack(spacing: 12) {
                         Text("切换浮窗尺寸")
                             .font(.system(size: 12.5))
+                        Spacer()
                         Slider(value: $store.settings.switcherScale, in: 0.7...1.5, step: 0.05)
-                            .frame(maxWidth: 220)
+                            .frame(width: 210)
                             .disabled(!store.settings.switcherEnabled)
                         Text("\(Int(round(store.settings.switcherScale * 100)))%")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(.secondary)
-                            .frame(width: 42, alignment: .trailing)
+                            .frame(width: 40, alignment: .trailing)
                         Button("重置") {
                             store.settings.switcherScale = 1.0
                         }
                         .controlSize(.small)
                         .disabled(!store.settings.switcherEnabled || abs(store.settings.switcherScale - 1.0) < 0.001)
                     }
+
+                    Text("按住 \(store.settings.switcherModifier.symbol) + Tab 唤出浮窗，按 W 或点击卡片右上角 × 可直接关闭窗口，松开 \(store.settings.switcherModifier.symbol) 立即切换。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
                 }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            GroupBox("系统权限状态") {
-                VStack(spacing: 12) {
+            sectionCard(title: "系统权限") {
+                VStack(spacing: 10) {
                     permissionRow(
                         title: "辅助功能（窗口分屏、精准切窗与关闭窗口）",
                         granted: accessibilityGranted,
-                        actionTitle: "打开辅助功能设置"
+                        actionTitle: "前往设置"
                     ) {
                         PermissionHelper.promptAccessibilityIfNeeded()
                         PermissionHelper.openAccessibilitySettings()
                     }
-                    Divider()
+                    Divider().opacity(0.5)
                     permissionRow(
                         title: "屏幕录制（显示实时窗口缩略图）",
                         granted: screenRecordingGranted,
-                        actionTitle: "打开屏幕录制设置"
+                        actionTitle: "前往设置"
                     ) {
                         PermissionHelper.requestScreenRecordingAccess()
                         PermissionHelper.openScreenRecordingSettings()
@@ -324,10 +331,9 @@ struct PreferencesView: View {
                         .controlSize(.small)
                     }
                 }
-                .padding(8)
             }
         }
-        .padding(18)
+        .padding(20)
         .onAppear {
             refreshPermissions()
         }
@@ -357,44 +363,89 @@ struct PreferencesView: View {
     }
 
     private var updateTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            GroupBox("外观与启动") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Toggle("在顶部菜单栏显示图标", isOn: $store.settings.showMenuBarIcon)
-                    Text("隐藏菜单栏图标后，可通过再次打开 SnapFlow.app 或在 ⌥Tab 切换浮窗中按 ⌘, 重新打开本设置窗口。")
+        VStack(alignment: .leading, spacing: 14) {
+            sectionCard(title: "外观与启动") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("在顶部菜单栏显示图标")
+                            .font(.system(size: 13))
+                        Spacer()
+                        Toggle("", isOn: $store.settings.showMenuBarIcon)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
+                    Text("隐藏后，再次打开 SnapFlow.app 或在窗口切换浮窗中按 ⌘, 可重新打开设置。")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
-                    Toggle("开机自动启动 SnapFlow", isOn: $store.launchAtLogin)
+
+                    Divider().opacity(0.5)
+
+                    HStack {
+                        Text("开机自动启动 SnapFlow")
+                            .font(.system(size: 13))
+                        Spacer()
+                        Toggle("", isOn: $store.launchAtLogin)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
                 }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            GroupBox("自动更新") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Toggle("每天自动检查一次更新", isOn: $store.settings.autoCheckUpdates)
+            sectionCard(title: "软件更新") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("每天自动检查一次更新")
+                            .font(.system(size: 13))
+                        Spacer()
+                        Toggle("", isOn: $store.settings.autoCheckUpdates)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
+
+                    Divider().opacity(0.5)
+
                     HStack {
                         Text("当前版本：v\(UpdateManager.currentVersion)")
                             .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
                         Spacer()
                         Button("立即检查更新") {
                             onCheckUpdate()
                         }
-                    }
-                    HStack {
-                        Text("更新仓库：")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                        TextField("owner/repo", text: $store.settings.updateRepo)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 260)
+                        .controlSize(.small)
                     }
                 }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(18)
+        .padding(20)
+    }
+
+    private func sectionCard<Content: View>(
+        title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            content()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.primary.opacity(0.035))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                )
+        }
     }
 
     private func refreshPermissions() {
@@ -453,10 +504,5 @@ struct PreferencesView: View {
         if resumeHotKeys {
             hotKeyManager.resumeAll(with: store.settings)
         }
-    }
-
-    private func openConfigFile() {
-        store.save()
-        NSWorkspace.shared.activateFileViewerSelecting([store.storageURL])
     }
 }

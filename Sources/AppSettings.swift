@@ -3,6 +3,7 @@ import Foundation
 struct AppSettings: Codable, Equatable, Sendable {
     var hotkeysEnabled: Bool
     var switcherEnabled: Bool
+    var switcherModifier: SwitcherModifier
     var switcherScale: Double
     var showMenuBarIcon: Bool
     var autoCheckUpdates: Bool
@@ -12,6 +13,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     static let defaultSettings = AppSettings(
         hotkeysEnabled: true,
         switcherEnabled: true,
+        switcherModifier: .option,
         switcherScale: 1.0,
         showMenuBarIcon: true,
         autoCheckUpdates: true,
@@ -30,6 +32,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     init(
         hotkeysEnabled: Bool = true,
         switcherEnabled: Bool = true,
+        switcherModifier: SwitcherModifier = .option,
         switcherScale: Double = 1.0,
         showMenuBarIcon: Bool = true,
         autoCheckUpdates: Bool = true,
@@ -38,6 +41,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     ) {
         self.hotkeysEnabled = hotkeysEnabled
         self.switcherEnabled = switcherEnabled
+        self.switcherModifier = switcherModifier
         self.switcherScale = min(max(switcherScale, 0.7), 1.5)
         self.showMenuBarIcon = showMenuBarIcon
         self.autoCheckUpdates = autoCheckUpdates
@@ -50,6 +54,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         let def = AppSettings.defaultSettings
         hotkeysEnabled = try c.decodeIfPresent(Bool.self, forKey: .hotkeysEnabled) ?? def.hotkeysEnabled
         switcherEnabled = try c.decodeIfPresent(Bool.self, forKey: .switcherEnabled) ?? def.switcherEnabled
+        switcherModifier = try c.decodeIfPresent(SwitcherModifier.self, forKey: .switcherModifier) ?? def.switcherModifier
         let rawScale = try c.decodeIfPresent(Double.self, forKey: .switcherScale) ?? def.switcherScale
         switcherScale = min(max(rawScale, 0.7), 1.5)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? def.showMenuBarIcon

@@ -35,6 +35,46 @@ struct KeyCombo: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+enum SwitcherModifier: String, CaseIterable, Codable, Identifiable, Sendable {
+    case option
+    case command
+    case control
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .option: return "⌥"
+        case .command: return "⌘"
+        case .control: return "⌃"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .option: return "Option (⌥)"
+        case .command: return "Command (⌘)"
+        case .control: return "Control (⌃)"
+        }
+    }
+
+    var carbonModifier: UInt32 {
+        switch self {
+        case .option: return UInt32(optionKey)
+        case .command: return UInt32(cmdKey)
+        case .control: return UInt32(controlKey)
+        }
+    }
+
+    var cgEventFlag: CGEventFlags {
+        switch self {
+        case .option: return .maskAlternate
+        case .command: return .maskCommand
+        case .control: return .maskControl
+        }
+    }
+}
+
 enum WindowAction: String, CaseIterable, Codable, Identifiable, Sendable {
     case center
     case fullscreen

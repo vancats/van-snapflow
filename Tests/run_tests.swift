@@ -149,6 +149,7 @@ enum SnapFlowTests {
         let data = try! JSONEncoder().encode(def)
         let decoded = try! JSONDecoder().decode(AppSettings.self, from: data)
         expect(decoded == def, "Settings round-trip codable")
+        expect(decoded.switcherModifier == .option, "Default switcherModifier should be option")
         expect(decoded.switcherScale == 1.0, "Default switcherScale should be 1.0")
         let clamped = AppSettings(switcherScale: 3.0)
         expect(clamped.switcherScale == 1.5, "switcherScale should clamp upper bound to 1.5")

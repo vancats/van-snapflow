@@ -172,8 +172,19 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "[4/5] Ad-hoc signing..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+echo "[4/5] Signing app bundle..."
+SIGN_ID="${SIGN_IDENTITY:-}"
+if [[ -z "$SIGN_ID" ]]; then
+  if security find-identity -v -p codesigning 2>/dev/null | grep -q '"VanCats Local Sign"'; then
+    SIGN_ID="VanCats Local Sign"
+  elif security find-identity -p codesigning 2>/dev/null | grep -q '"VanCats Local Sign"'; then
+    SIGN_ID="VanCats Local Sign"
+  else
+    SIGN_ID="-"
+  fi
+fi
+echo "Using signing identity: $SIGN_ID"
+codesign --force --deep --sign "$SIGN_ID" "$APP_BUNDLE"
 
 echo "[5/5] Refreshing LaunchServices..."
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_BUNDLE" >/dev/null 2>&1 || true

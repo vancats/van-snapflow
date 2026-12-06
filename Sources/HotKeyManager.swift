@@ -1,4 +1,5 @@
 import Carbon
+import CoreGraphics
 import Foundation
 
 enum HotKeyEvent: Equatable, Sendable {
@@ -17,6 +18,9 @@ final class HotKeyManager {
     private var idToEvent: [UInt32: HotKeyEvent] = [:]
     private var nextHotKeyID: UInt32 = 1
     private var isSuspended = false
+
+    private var cmdTabEventTap: CFMachPort?
+    private var cmdTabRunLoopSource: CFRunLoopSource?
 
     init() {
         installHandler()
@@ -91,13 +95,16 @@ final class HotKeyManager {
         }
 
         if settings.switcherEnabled {
-            let optTab = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: UInt32(optionKey))
-            let optShiftTab = KeyCombo(
-                keyCode: UInt32(kVK_Tab),
-                carbonModifiers: UInt32(optionKey | shiftKey)
-            )
-            _ = register(combo: optTab, event: .switcherForward)
-            _ = register(combo: optShiftTab, event: .switcherBackward)
+            switch settings.switcherModifier {
+            case .option, .control:
+                let mod = settings.switcherModifier.carbonModifier
+                let forward = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: mod)
+                let backward = KeyCombo(keyCode: UInt32(kVK_Tab), carbonModifiers: mod | UInt32(shiftKey))
+                _ = register(combo: forward, event: .switcherForward)
+                _ = register(combo: backward, event: .switcherBackward)
+            case .command:
+                installCommandTabTap()
+            }
         }
 
         return failures
@@ -159,5 +166,75 @@ final class HotKeyManager {
         }
         hotKeyRefs.removeAll()
         idToEvent.removeAll()
+        removeCommandTabTap()
+    }
+
+    private func installCommandTabTap() {
+        removeCommandTabTap()
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        let callback: CGEventTapCallBack = { _, type, event, userData in
+            guard let userData else { return Unmanaged.passUnretained(event) }
+            let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
+
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let tap = manager.cmdTabEventTap {
+                    CGEvent.tapEnable(tap: tap, enable: true)
+                }
+                return Unmanaged.passUnretained(event)
+            }
+
+            guard !manager.isSuspended, type == .keyDown else {
+                return Unmanaged.passUnretained(event)
+            }
+
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            guard keyCode == Int64(kVK_Tab) else {
+                return Unmanaged.passUnretained(event)
+            }
+
+            let flags = event.flags
+            let hasCmd = flags.contains(.maskCommand)
+            let hasOpt = flags.contains(.maskAlternate)
+            let hasCtrl = flags.contains(.maskControl)
+            guard hasCmd && !hasOpt && !hasCtrl else {
+                return Unmanaged.passUnretained(event)
+            }
+
+            let isBackward = flags.contains(.maskShift)
+            DispatchQueue.main.async { [weak manager] in
+                manager?.onTrigger?(isBackward ? .switcherBackward : .switcherForward)
+            }
+            return nil
+        }
+
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: callback,
+            userInfo: selfPtr
+        ) else {
+            return
+        }
+
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        cmdTabEventTap = tap
+        cmdTabRunLoopSource = source
+    }
+
+    private func removeCommandTabTap() {
+        if let source = cmdTabRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            cmdTabRunLoopSource = nil
+        }
+        if let tap = cmdTabEventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+            cmdTabEventTap = nil
+        }
     }
 }

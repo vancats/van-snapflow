@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func applySettings(_ settings: AppSettings) {
         updateStatusItemVisibility(settings.showMenuBarIcon)
         switcherController.updateScale(settings.switcherScale)
+        switcherController.updateModifier(settings.switcherModifier)
         let failures = hotKeyManager.registerAll(settings: settings)
         if !failures.isEmpty {
             let names = failures.keys.map(\.title).sorted().joined(separator: "、")

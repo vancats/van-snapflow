@@ -9,6 +9,7 @@ final class SwitcherViewModel: ObservableObject {
     @Published var hasScreenRecordingPermission: Bool = true
     @Published var hoveredIndex: Int? = nil
     @Published var scale: CGFloat = 1.0
+    @Published var triggerModifier: SwitcherModifier = .option
 
     var onSelectWindow: ((SwitchableWindow) -> Void)?
     var onCloseWindow: ((SwitchableWindow) -> Void)?
@@ -97,7 +98,7 @@ private struct SwitcherOverlayView: View {
             }
 
             HStack(spacing: 14) {
-                Text("松开 ⌥ 切换")
+                Text("松开 \(viewModel.triggerModifier.symbol) 切换")
                 Text("Tab / 方向键 选择")
                 Text("W / × 关闭")
                 Text("Esc 取消")
@@ -270,6 +271,10 @@ final class SwitcherPanelController {
         if isVisible {
             resizeAndCenterPanel()
         }
+    }
+
+    func updateModifier(_ modifier: SwitcherModifier) {
+        viewModel.triggerModifier = modifier
     }
 
     init(engine: WindowSwitcherEngine) {
@@ -457,14 +462,22 @@ final class SwitcherPanelController {
         }
 
         if requireOptionRelease {
+            let expectedCocoaFlag: NSEvent.ModifierFlags
+            switch viewModel.triggerModifier {
+            case .option: expectedCocoaFlag = .option
+            case .command: expectedCocoaFlag = .command
+            case .control: expectedCocoaFlag = .control
+            }
+            let expectedCGFlag = viewModel.triggerModifier.cgEventFlag
+
             localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                if !event.modifierFlags.contains(.option) {
+                if !event.modifierFlags.contains(expectedCocoaFlag) {
                     self?.confirmCurrentSelection()
                 }
                 return event
             }
             globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                if !event.modifierFlags.contains(.option) {
+                if !event.modifierFlags.contains(expectedCocoaFlag) {
                     DispatchQueue.main.async {
                         self?.confirmCurrentSelection()
                     }
@@ -473,7 +486,7 @@ final class SwitcherPanelController {
             // Fallback poll in case secure-input or another app drops a flagsChanged event.
             optionPollTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
                 let flags = CGEventSource.flagsState(.combinedSessionState)
-                if !flags.contains(.maskAlternate) {
+                if !flags.contains(expectedCGFlag) {
                     Task { @MainActor in
                         self?.confirmCurrentSelection()
                     }

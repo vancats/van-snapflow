@@ -2,6 +2,20 @@
 
 轻量、零第三方依赖的原生 macOS 窗口分屏与 AltTab 风格缩略图窗口切换工具（纯 Swift / AppKit）。
 
+## 快速开始（一键安装）
+
+**方式一：一句话发给 AI**
+
+> 按 https://github.com/vancats/van-snapflow 里的说明帮我安装并启动 SnapFlow
+
+**方式二：终端一行命令**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vancats/van-snapflow/main/scripts/install.sh | bash
+```
+
+*(脚本会自动拉取 `latest.json`、校验 SHA256 与签名、安装至 `/Applications/SnapFlow.app`、清除隔离属性并启动。)*
+
 ## 功能特点
 
 - **15 项窗口布局与调度快捷键**（支持自定义录制、冲突检测与一键恢复默认）：
@@ -18,20 +32,6 @@
   - 隐藏 Dock 图标，支持隐藏顶部菜单栏图标（再次打开 `SnapFlow.app` 或浮窗中按 `⌘,` 可重新唤出设置）。
   - 用户级 LaunchAgent 开机自启。
   - 基于 GitHub Releases `latest.json` 的自动更新（校验 SHA256、`codesign` 与 Bundle ID 后原子替换重启）。
-
-## 一键安装并启动（新电脑）
-
-**方式一：一句话发给 AI**
-
-> 按 https://github.com/vancats/van-snapflow 里的说明帮我安装并启动 SnapFlow
-
-**方式二：终端一行命令**
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/vancats/van-snapflow/main/scripts/install.sh | bash
-```
-
-*(脚本会自动拉取 `latest.json`、校验 SHA256 与签名、安装至 `/Applications/SnapFlow.app`、清除隔离属性并启动。)*
 
 ## 权限说明
 

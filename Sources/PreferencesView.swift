@@ -43,23 +43,20 @@ struct PreferencesView: View {
             sidebar
             Divider()
             VStack(spacing: 0) {
-                ScrollView {
-                    Group {
-                        switch selectedTab {
-                        case .tile:
-                            tileTab
-                        case .tab:
-                            windowTab
-                        case .update:
-                            updateTab
-                        }
+                Group {
+                    switch selectedTab {
+                    case .tile:
+                        tileTab
+                    case .tab:
+                        windowTab
+                    case .update:
+                        updateTab
                     }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .frame(width: 740, height: 472)
+        .frame(width: 740, height: 492)
         .onDisappear {
             stopRecording(resumeHotKeys: true)
         }
@@ -201,10 +198,11 @@ struct PreferencesView: View {
                     startRecording(for: action)
                 }
             } label: {
-                Text(isRecording ? "请按键…" : (combo?.displayString ?? "未设置"))
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                Text(isRecording ? "请按键…" : (combo?.keycapDisplayString ?? "未设置"))
+                    .font(.system(size: 12, weight: .medium))
+                    .tracking(0.8)
                     .foregroundStyle(isRecording ? Color.white : (combo == nil ? .secondary : .primary))
-                    .frame(minWidth: 74)
+                    .frame(minWidth: 86)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(
@@ -284,7 +282,7 @@ struct PreferencesView: View {
                         Text("切换浮窗尺寸")
                             .font(.system(size: 12.5))
                         Spacer()
-                        Slider(value: $store.settings.switcherScale, in: 0.7...1.5, step: 0.05)
+                        Slider(value: $store.settings.switcherScale, in: 0.7...2.0, step: 0.05)
                             .frame(width: 210)
                             .disabled(!store.settings.switcherEnabled)
                         Text("\(Int(round(store.settings.switcherScale * 100)))%")
@@ -304,7 +302,24 @@ struct PreferencesView: View {
                 }
             }
 
-            sectionCard(title: "系统权限") {
+            sectionCard(
+                title: "系统权限",
+                headerTrailing: {
+                    Button {
+                        refreshPermissions()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text("刷新")
+                                .font(.system(size: 11.5))
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("刷新权限状态")
+                }
+            ) {
                 VStack(spacing: 10) {
                     permissionRow(
                         title: "辅助功能（窗口分屏、精准切窗与关闭窗口）",
@@ -322,13 +337,6 @@ struct PreferencesView: View {
                     ) {
                         PermissionHelper.requestScreenRecordingAccess()
                         PermissionHelper.openScreenRecordingSettings()
-                    }
-                    HStack {
-                        Spacer()
-                        Button("刷新权限状态") {
-                            refreshPermissions()
-                        }
-                        .controlSize(.small)
                     }
                 }
             }
@@ -427,11 +435,23 @@ struct PreferencesView: View {
         title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
+        sectionCard(title: title, headerTrailing: { EmptyView() }, content: content)
+    }
+
+    private func sectionCard<HeaderTrailing: View, Content: View>(
+        title: String,
+        @ViewBuilder headerTrailing: () -> HeaderTrailing,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                headerTrailing()
+                Spacer()
+            }
+            .padding(.horizontal, 4)
 
             content()
                 .padding(.horizontal, 14)

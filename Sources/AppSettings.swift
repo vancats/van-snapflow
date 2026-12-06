@@ -42,7 +42,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.hotkeysEnabled = hotkeysEnabled
         self.switcherEnabled = switcherEnabled
         self.switcherModifier = switcherModifier
-        self.switcherScale = min(max(switcherScale, 0.7), 1.5)
+        self.switcherScale = min(max(switcherScale, 0.7), 2.0)
         self.showMenuBarIcon = showMenuBarIcon
         self.autoCheckUpdates = autoCheckUpdates
         self.updateRepo = updateRepo
@@ -56,7 +56,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         switcherEnabled = try c.decodeIfPresent(Bool.self, forKey: .switcherEnabled) ?? def.switcherEnabled
         switcherModifier = try c.decodeIfPresent(SwitcherModifier.self, forKey: .switcherModifier) ?? def.switcherModifier
         let rawScale = try c.decodeIfPresent(Double.self, forKey: .switcherScale) ?? def.switcherScale
-        switcherScale = min(max(rawScale, 0.7), 1.5)
+        switcherScale = min(max(rawScale, 0.7), 2.0)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? def.showMenuBarIcon
         autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? def.autoCheckUpdates
         updateRepo = try c.decodeIfPresent(String.self, forKey: .updateRepo) ?? def.updateRepo

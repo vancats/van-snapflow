@@ -97,38 +97,101 @@ for (name, size) in specs {
 
     let inset = s * 0.08
     let rect = NSRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
-    let bgPath = NSBezierPath(roundedRect: rect, xRadius: s * 0.22, yRadius: s * 0.22)
-    let gradient = NSGradient(
-        starting: NSColor(calibratedRed: 0.11, green: 0.22, blue: 0.38, alpha: 1.0),
-        ending: NSColor(calibratedRed: 0.06, green: 0.11, blue: 0.20, alpha: 1.0)
-    )!
+    let bgPath = NSBezierPath(roundedRect: rect, xRadius: s * 0.225, yRadius: s * 0.225)
+    let gradient = NSGradient(colors: [
+        NSColor(calibratedRed: 0.16, green: 0.30, blue: 0.66, alpha: 1.0),
+        NSColor(calibratedRed: 0.10, green: 0.15, blue: 0.36, alpha: 1.0),
+        NSColor(calibratedRed: 0.06, green: 0.08, blue: 0.18, alpha: 1.0),
+    ])!
     gradient.draw(in: bgPath, angle: -55)
 
-    NSColor.white.withAlphaComponent(0.18).setStroke()
-    bgPath.lineWidth = max(1, s * 0.02)
+    // Subtle top ambient glow inside the squircle
+    NSGraphicsContext.saveGraphicsState()
+    bgPath.addClip()
+    let glowRect = NSRect(x: s * 0.05, y: s * 0.48, width: s * 0.9, height: s * 0.52)
+    let glow = NSGradient(
+        starting: NSColor(calibratedRed: 0.45, green: 0.72, blue: 1.0, alpha: 0.22),
+        ending: NSColor(calibratedRed: 0.45, green: 0.72, blue: 1.0, alpha: 0.0)
+    )!
+    glow.draw(in: NSBezierPath(ovalIn: glowRect), relativeCenterPosition: .zero)
+    NSGraphicsContext.restoreGraphicsState()
+
+    NSColor.white.withAlphaComponent(0.22).setStroke()
+    bgPath.lineWidth = max(1, s * 0.016)
     bgPath.stroke()
 
-    // Draw split window grid motif (left half + two right quarters)
-    let pad = s * 0.22
+    // Window tiles composition with soft shadow
+    let pad = s * 0.205
     let gap = s * 0.055
     let innerW = s - pad * 2
     let innerH = s - pad * 2
-    let colW = (innerW - gap) * 0.5
+    let leftW = (innerW - gap) * 0.52
+    let rightW = innerW - gap - leftW
     let rowH = (innerH - gap) * 0.5
-    let r = max(1.5, s * 0.055)
+    let r = max(2.0, s * 0.068)
 
-    let leftTile = NSRect(x: pad, y: pad, width: colW, height: innerH)
-    let topRightTile = NSRect(x: pad + colW + gap, y: pad + rowH + gap, width: colW, height: rowH)
-    let bottomRightTile = NSRect(x: pad + colW + gap, y: pad, width: colW, height: rowH)
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.32)
+    shadow.shadowOffset = NSSize(width: 0, height: -s * 0.018)
+    shadow.shadowBlurRadius = s * 0.035
 
-    NSColor(calibratedRed: 0.38, green: 0.78, blue: 1.0, alpha: 0.95).setFill()
-    NSBezierPath(roundedRect: leftTile, xRadius: r, yRadius: r).fill()
+    let leftTile = NSRect(x: pad, y: pad, width: leftW, height: innerH)
+    let topRightTile = NSRect(x: pad + leftW + gap, y: pad + rowH + gap, width: rightW, height: rowH)
+    let bottomRightTile = NSRect(x: pad + leftW + gap, y: pad, width: rightW, height: rowH)
 
-    NSColor(calibratedRed: 0.95, green: 0.97, blue: 1.0, alpha: 0.92).setFill()
-    NSBezierPath(roundedRect: topRightTile, xRadius: r, yRadius: r).fill()
+    // Left main window card (frosted pearl white)
+    NSGraphicsContext.saveGraphicsState()
+    shadow.set()
+    let leftPath = NSBezierPath(roundedRect: leftTile, xRadius: r, yRadius: r)
+    NSGradient(
+        starting: NSColor(calibratedRed: 0.98, green: 0.99, blue: 1.0, alpha: 0.97),
+        ending: NSColor(calibratedRed: 0.86, green: 0.91, blue: 0.98, alpha: 0.95)
+    )!.draw(in: leftPath, angle: -80)
+    NSGraphicsContext.restoreGraphicsState()
 
-    NSColor(calibratedRed: 0.55, green: 0.88, blue: 0.85, alpha: 0.92).setFill()
-    NSBezierPath(roundedRect: bottomRightTile, xRadius: r, yRadius: r).fill()
+    // Subtle traffic lights on main window for larger icon sizes
+    if size >= 64 {
+        let dotR = s * 0.017
+        let dotY = leftTile.maxY - s * 0.062
+        let dotStartX = leftTile.minX + s * 0.052
+        let dotStep = s * 0.044
+        let dotColors: [NSColor] = [
+            NSColor(calibratedRed: 1.0, green: 0.37, blue: 0.34, alpha: 0.92),
+            NSColor(calibratedRed: 1.0, green: 0.74, blue: 0.18, alpha: 0.92),
+            NSColor(calibratedRed: 0.16, green: 0.79, blue: 0.25, alpha: 0.92),
+        ]
+        for (i, c) in dotColors.enumerated() {
+            c.setFill()
+            let cx = dotStartX + CGFloat(i) * dotStep
+            NSBezierPath(ovalIn: NSRect(x: cx - dotR, y: dotY - dotR, width: dotR * 2, height: dotR * 2)).fill()
+        }
+    }
+
+    // Top-right tile (bright sky cyan)
+    NSGraphicsContext.saveGraphicsState()
+    shadow.set()
+    let trPath = NSBezierPath(roundedRect: topRightTile, xRadius: r, yRadius: r)
+    NSGradient(
+        starting: NSColor(calibratedRed: 0.32, green: 0.84, blue: 1.0, alpha: 0.98),
+        ending: NSColor(calibratedRed: 0.09, green: 0.58, blue: 0.96, alpha: 0.96)
+    )!.draw(in: trPath, angle: -65)
+    NSGraphicsContext.restoreGraphicsState()
+    NSColor.white.withAlphaComponent(0.32).setStroke()
+    trPath.lineWidth = max(0.8, s * 0.01)
+    trPath.stroke()
+
+    // Bottom-right tile (aurora indigo-mint)
+    NSGraphicsContext.saveGraphicsState()
+    shadow.set()
+    let brPath = NSBezierPath(roundedRect: bottomRightTile, xRadius: r, yRadius: r)
+    NSGradient(
+        starting: NSColor(calibratedRed: 0.52, green: 0.56, blue: 1.0, alpha: 0.96),
+        ending: NSColor(calibratedRed: 0.31, green: 0.36, blue: 0.92, alpha: 0.96)
+    )!.draw(in: brPath, angle: -65)
+    NSGraphicsContext.restoreGraphicsState()
+    NSColor.white.withAlphaComponent(0.28).setStroke()
+    brPath.lineWidth = max(0.8, s * 0.01)
+    brPath.stroke()
 
     NSGraphicsContext.restoreGraphicsState()
     let data = rep.representation(using: .png, properties: [:])!

@@ -107,8 +107,8 @@ final class WindowSwitcherEngine {
                             let filter = SCContentFilter(desktopIndependentWindow: scWin)
                             let cfg = SCStreamConfiguration()
                             let aspect = scWin.frame.height > 0 ? scWin.frame.width / scWin.frame.height : 1.6
-                            let targetW = 480
-                            let targetH = max(160, min(360, Int(Double(targetW) / max(0.5, aspect))))
+                            let targetW = 640
+                            let targetH = max(200, min(480, Int(Double(targetW) / max(0.5, aspect))))
                             cfg.width = targetW
                             cfg.height = targetH
                             cfg.scalesToFit = true

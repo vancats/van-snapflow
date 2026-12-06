@@ -16,6 +16,16 @@ struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         return parts
     }
 
+    var keycapDisplayString: String {
+        var parts: [String] = []
+        if carbonModifiers & UInt32(controlKey) != 0 { parts.append("⌃") }
+        if carbonModifiers & UInt32(optionKey) != 0 { parts.append("⌥") }
+        if carbonModifiers & UInt32(shiftKey) != 0 { parts.append("⇧") }
+        if carbonModifiers & UInt32(cmdKey) != 0 { parts.append("⌘") }
+        parts.append(KeyCodeMapper.name(for: keyCode))
+        return parts.joined(separator: " ")
+    }
+
     var isValidGlobalShortcut: Bool {
         carbonModifiers != 0 || KeyCodeMapper.isFunctionKey(keyCode)
     }
@@ -235,12 +245,12 @@ enum WindowLayoutCalculator {
 
         case .nextThird:
             let idx = currentThirdIndex(currentFrame: currentFrame, visibleFrame: visibleFrame)
-            let nextIdx = idx.map { ($0 + 1) % 3 } ?? 0
+            let nextIdx = idx.map { ($0 + 1) % 3 } ?? 2
             return thirdFrame(index: nextIdx, visibleFrame: visibleFrame, thirdW: thirdW)
 
         case .previousThird:
             let idx = currentThirdIndex(currentFrame: currentFrame, visibleFrame: visibleFrame)
-            let prevIdx = idx.map { ($0 + 2) % 3 } ?? 2
+            let prevIdx = idx.map { ($0 + 2) % 3 } ?? 0
             return thirdFrame(index: prevIdx, visibleFrame: visibleFrame, thirdW: thirdW)
 
         case .firstTwoThirds:
@@ -283,8 +293,11 @@ enum WindowLayoutCalculator {
     /// Returns 0, 1, or 2 if `currentFrame` currently occupies one of the three vertical thirds.
     static func currentThirdIndex(currentFrame: CGRect, visibleFrame: CGRect) -> Int? {
         let thirdW = visibleFrame.width / 3.0
-        let tolerance: CGFloat = 28.0
-        guard abs(currentFrame.width - thirdW) <= tolerance else { return nil }
+        let tolerance = min(28.0, thirdW * 0.12)
+        guard abs(currentFrame.width - thirdW) <= tolerance,
+              currentFrame.height >= visibleFrame.height * 0.6 else {
+            return nil
+        }
 
         let relX = currentFrame.origin.x - visibleFrame.origin.x
         for i in 0..<3 {

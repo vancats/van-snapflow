@@ -9,6 +9,7 @@ final class SwitcherViewModel: ObservableObject {
     @Published var hasScreenRecordingPermission: Bool = true
     @Published var hoveredIndex: Int? = nil
     @Published var scale: CGFloat = 1.0
+    @Published var maxVisibleWidth: CGFloat = 1280
     @Published var triggerModifier: SwitcherModifier = .option
 
     var onSelectWindow: ((SwitchableWindow) -> Void)?
@@ -16,7 +17,11 @@ final class SwitcherViewModel: ObservableObject {
     var onOpenScreenRecordingSettings: (() -> Void)?
 
     var columnsCount: Int {
-        max(1, min(5, windows.count))
+        let cardW = round(216 * scale)
+        let spacing = round(12 * scale)
+        let usable = max(cardW, maxVisibleWidth - 48)
+        let fitCols = max(1, Int((usable + spacing) / (cardW + spacing)))
+        return max(1, min(5, min(fitCols, windows.count)))
     }
 
     func moveSelection(by delta: Int) {
@@ -267,7 +272,7 @@ final class SwitcherPanelController {
     }
 
     func updateScale(_ scale: Double) {
-        viewModel.scale = CGFloat(min(max(scale, 0.7), 1.5))
+        viewModel.scale = CGFloat(min(max(scale, 0.7), 2.0))
         if isVisible {
             resizeAndCenterPanel()
         }
@@ -299,6 +304,9 @@ final class SwitcherPanelController {
 
         let windows = engine.listWindows()
         guard !windows.isEmpty else { return }
+
+        let screen = screenUnderMouse() ?? NSScreen.main ?? NSScreen.screens.first
+        viewModel.maxVisibleWidth = (screen?.visibleFrame.width ?? 1280) - 80
 
         viewModel.windows = windows
         viewModel.hasScreenRecordingPermission = PermissionHelper.isScreenRecordingGranted
@@ -386,10 +394,11 @@ final class SwitcherPanelController {
 
     private func resizeAndCenterPanel() {
         guard let panel, let hostingView else { return }
-        hostingView.layoutSubtreeIfNeeded()
-        let fitting = hostingView.fittingSize
         let screen = screenUnderMouse() ?? NSScreen.main ?? NSScreen.screens.first
         let maxW = (screen?.visibleFrame.width ?? 1280) - 80
+        viewModel.maxVisibleWidth = maxW
+        hostingView.layoutSubtreeIfNeeded()
+        let fitting = hostingView.fittingSize
         let maxH = (screen?.visibleFrame.height ?? 800) - 80
         let finalSize = NSSize(
             width: min(max(fitting.width, 280), maxW),

@@ -63,7 +63,7 @@ final class WindowTilingEngine {
             currentFrame: currentFrame,
             visibleFrame: visibleAX
         )
-        applyAXFrame(target, to: window)
+        applyAXFrame(target, currentFrame: currentFrame, to: window, appElement: appElement)
     }
 
     private func focusedWindow(of appElement: AXUIElement) -> AXUIElement? {
@@ -100,19 +100,66 @@ final class WindowTilingEngine {
         return CGRect(origin: point, size: size)
     }
 
-    private func applyAXFrame(_ rect: CGRect, to window: AXUIElement) {
-        var size = rect.size
-        var origin = rect.origin
-        // Set size -> position -> size to handle cross-display bounds & minimum window constraints reliably.
-        if let sizeVal = AXValueCreate(.cgSize, &size) {
-            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeVal)
+    private func applyAXFrame(
+        _ rect: CGRect,
+        currentFrame: CGRect,
+        to window: AXUIElement,
+        appElement: AXUIElement
+    ) {
+        // Temporarily disable AXEnhancedUserInterface (e.g. Chrome/Electron/VS Code) to avoid animated drift.
+        let enhancedAttr = "AXEnhancedUserInterface" as CFString
+        var wasEnhanced = false
+        var enhancedRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElement, enhancedAttr, &enhancedRef) == .success,
+           let flag = enhancedRef as? Bool, flag {
+            wasEnhanced = true
+            AXUIElementSetAttributeValue(appElement, enhancedAttr, kCFBooleanFalse)
         }
-        if let posVal = AXValueCreate(.cgPoint, &origin) {
-            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, posVal)
+        defer {
+            if wasEnhanced {
+                AXUIElementSetAttributeValue(appElement, enhancedAttr, kCFBooleanTrue)
+            }
         }
-        if let sizeVal = AXValueCreate(.cgSize, &size) {
-            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeVal)
+
+        let isGrowing = rect.width > currentFrame.width + 1 || rect.height > currentFrame.height + 1
+        if isGrowing {
+            // Growing (e.g. 1/2 -> 2/3): move to target origin first so expansion won't hit screen edge.
+            setPosition(rect.origin, on: window)
+            setSize(rect.size, on: window)
+            if let actual = axFrame(of: window), !framesClose(actual, rect) {
+                setPosition(rect.origin, on: window)
+                setSize(rect.size, on: window)
+            }
+        } else {
+            // Shrinking (e.g. fullscreen -> 1/2 or 2/3 -> 1/3): shrink first so move won't clip against edge.
+            setSize(rect.size, on: window)
+            setPosition(rect.origin, on: window)
+            if let actual = axFrame(of: window), !framesClose(actual, rect) {
+                setSize(rect.size, on: window)
+                setPosition(rect.origin, on: window)
+            }
         }
+    }
+
+    private func setPosition(_ origin: CGPoint, on window: AXUIElement) {
+        var pt = origin
+        if let val = AXValueCreate(.cgPoint, &pt) {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, val)
+        }
+    }
+
+    private func setSize(_ size: CGSize, on window: AXUIElement) {
+        var sz = size
+        if let val = AXValueCreate(.cgSize, &sz) {
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, val)
+        }
+    }
+
+    private func framesClose(_ a: CGRect, _ b: CGRect, tolerance: CGFloat = 2.0) -> Bool {
+        abs(a.origin.x - b.origin.x) <= tolerance
+            && abs(a.origin.y - b.origin.y) <= tolerance
+            && abs(a.width - b.width) <= tolerance
+            && abs(a.height - b.height) <= tolerance
     }
 
     private func primaryScreenHeight() -> CGFloat? {

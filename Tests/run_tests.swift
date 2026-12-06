@@ -119,22 +119,39 @@ enum SnapFlowTests {
 
     static func testThirdsCycling() {
         let visible = CGRect(x: 0, y: 25, width: 1500, height: 900)
-        let arbitrary = CGRect(x: 100, y: 100, width: 800, height: 600)
+        let halfLeft = CGRect(x: 0, y: 25, width: 750, height: 900)
+        let halfRight = CGRect(x: 750, y: 25, width: 750, height: 900)
 
-        let t0 = WindowLayoutCalculator.targetFrame(for: .nextThird, currentFrame: arbitrary, visibleFrame: visible)
-        expect(t0 == CGRect(x: 0, y: 25, width: 500, height: 900), "First nextThird starts at index 0")
+        // From non-third (e.g. 1/2), left arrow (previousThird) MUST land on left third (index 0).
+        let left0 = WindowLayoutCalculator.targetFrame(for: .previousThird, currentFrame: halfRight, visibleFrame: visible)
+        expect(left0 == CGRect(x: 0, y: 25, width: 500, height: 900), "First previousThird (left arrow) lands on left third")
 
-        let t1 = WindowLayoutCalculator.targetFrame(for: .nextThird, currentFrame: t0, visibleFrame: visible)
-        expect(t1 == CGRect(x: 500, y: 25, width: 500, height: 900), "Second nextThird moves to index 1")
+        // From non-third (e.g. 1/2), right arrow (nextThird) MUST land on right third (index 2).
+        let right2 = WindowLayoutCalculator.targetFrame(for: .nextThird, currentFrame: halfLeft, visibleFrame: visible)
+        expect(right2 == CGRect(x: 1000, y: 25, width: 500, height: 900), "First nextThird (right arrow) lands on right third")
+
+        // Once in thirds, nextThird cycles 0 -> 1 -> 2 -> 0
+        let t1 = WindowLayoutCalculator.targetFrame(for: .nextThird, currentFrame: left0, visibleFrame: visible)
+        expect(t1 == CGRect(x: 500, y: 25, width: 500, height: 900), "nextThird moves 0 -> 1")
 
         let t2 = WindowLayoutCalculator.targetFrame(for: .nextThird, currentFrame: t1, visibleFrame: visible)
-        expect(t2 == CGRect(x: 1000, y: 25, width: 500, height: 900), "Third nextThird moves to index 2")
+        expect(t2 == CGRect(x: 1000, y: 25, width: 500, height: 900), "nextThird moves 1 -> 2")
 
         let tWrap = WindowLayoutCalculator.targetFrame(for: .nextThird, currentFrame: t2, visibleFrame: visible)
-        expect(tWrap == t0, "nextThird wraps back to index 0")
+        expect(tWrap == left0, "nextThird wraps 2 -> 0")
 
-        let prevFrom0 = WindowLayoutCalculator.targetFrame(for: .previousThird, currentFrame: t0, visibleFrame: visible)
-        expect(prevFrom0 == t2, "previousThird wraps from 0 to 2")
+        // Once in thirds, previousThird cycles 0 -> 2 -> 1 -> 0
+        let prevFrom0 = WindowLayoutCalculator.targetFrame(for: .previousThird, currentFrame: left0, visibleFrame: visible)
+        expect(prevFrom0 == t2, "previousThird wraps 0 -> 2")
+
+        let prevFrom2 = WindowLayoutCalculator.targetFrame(for: .previousThird, currentFrame: t2, visibleFrame: visible)
+        expect(prevFrom2 == t1, "previousThird moves 2 -> 1")
+
+        // Two-thirds from right half MUST always land on left/right respectively
+        let first23 = WindowLayoutCalculator.targetFrame(for: .firstTwoThirds, currentFrame: halfRight, visibleFrame: visible)
+        expect(first23 == CGRect(x: 0, y: 25, width: 1000, height: 900), "firstTwoThirds always starts at left")
+        let last23 = WindowLayoutCalculator.targetFrame(for: .lastTwoThirds, currentFrame: halfLeft, visibleFrame: visible)
+        expect(last23 == CGRect(x: 500, y: 25, width: 1000, height: 900), "lastTwoThirds always ends at right")
     }
 
     static func testCocoaToAXConversion() {
@@ -152,7 +169,7 @@ enum SnapFlowTests {
         expect(decoded.switcherModifier == .option, "Default switcherModifier should be option")
         expect(decoded.switcherScale == 1.0, "Default switcherScale should be 1.0")
         let clamped = AppSettings(switcherScale: 3.0)
-        expect(clamped.switcherScale == 1.5, "switcherScale should clamp upper bound to 1.5")
+        expect(clamped.switcherScale == 2.0, "switcherScale should clamp upper bound to 2.0")
 
         let conflict = def.conflictingAction(for: WindowAction.halfLeft.defaultKeyCombo, excluding: .center)
         expect(conflict == .halfLeft, "Conflict detection should identify halfLeft")

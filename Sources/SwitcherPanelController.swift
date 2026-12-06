@@ -361,7 +361,10 @@ final class SwitcherPanelController {
 
     func confirmSelection(_ item: SwitchableWindow) {
         hidePanel()
-        engine.focusWindow(item)
+        let engine = self.engine
+        DispatchQueue.global(qos: .userInteractive).async {
+            engine.focusWindow(item)
+        }
     }
 
     func closeWindow(_ item: SwitchableWindow) {
@@ -390,6 +393,7 @@ final class SwitcherPanelController {
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = true
+            p.animationBehavior = .none
             p.level = .floating
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
             p.hidesOnDeactivate = false
@@ -410,6 +414,7 @@ final class SwitcherPanelController {
         }
 
         resizeAndCenterPanel()
+        panel?.alphaValue = 1
         panel?.makeKeyAndOrderFront(nil)
     }
 
@@ -442,7 +447,11 @@ final class SwitcherPanelController {
         captureTask?.cancel()
         captureTask = nil
         removeMonitors()
-        panel?.orderOut(nil)
+        if let panel {
+            panel.alphaValue = 0
+            panel.orderOut(nil)
+            CATransaction.flush()
+        }
     }
 
     private func installMonitors() {
@@ -513,8 +522,8 @@ final class SwitcherPanelController {
                     }
                 }
             }
-            // Fallback poll in case secure-input or another app drops a flagsChanged event.
-            optionPollTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            // Fallback poll at ~60Hz while visible in case secure-input or another app drops flagsChanged.
+            optionPollTimer = Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { [weak self] _ in
                 let flags = CGEventSource.flagsState(.combinedSessionState)
                 if !flags.contains(expectedCGFlag) {
                     Task { @MainActor in

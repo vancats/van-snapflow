@@ -1,0 +1,85 @@
+name: Build and Release SnapFlow
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.6)"
+        required: true
+      notes:
+        description: "Release notes"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build, self-test, and package SnapFlow
+        run: ./scripts/build.sh --self-test --zip
+
+      - name: Generate latest.json manifest
+        id: manifest
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_NOTES: ${{ inputs.notes }}
+          REPO: ${{ github.repository }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          VERSION="${TAG#v}"
+          NOTES="${INPUT_NOTES:-}"
+          if [[ -z "$NOTES" ]]; then
+            NOTES="$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d' || true)"
+          fi
+          if [[ -z "$NOTES" ]]; then
+            NOTES="Release ${TAG}"
+          fi
+          SHA256_VAL="$(awk '{print $1}' dist/SnapFlow.zip.sha256)"
+
+          python3 - "$VERSION" "$TAG" "$NOTES" "$REPO" "$SHA256_VAL" "dist/latest.json" <<'PY'
+          import json, sys
+          ver, tag, notes, repo, sha, out = sys.argv[1:]
+          manifest = {
+              "version": ver,
+              "tag": tag,
+              "notes": notes,
+              "zipUrl": f"https://github.com/{repo}/releases/download/{tag}/SnapFlow.zip",
+              "sha256": sha,
+          }
+          with open(out, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<EOF"
+            echo "$NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.manifest.outputs.tag }}
+          NOTES: ${{ steps.manifest.outputs.notes }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "SnapFlow ${TAG}" --notes "$NOTES" --latest
+            gh release upload "$TAG" dist/SnapFlow.zip dist/SnapFlow.zip.sha256 dist/latest.json --clobber
+          else
+            gh release create "$TAG" dist/SnapFlow.zip dist/SnapFlow.zip.sha256 dist/latest.json \
+              --title "SnapFlow ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi

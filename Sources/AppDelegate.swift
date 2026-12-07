@@ -62,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         applySettings(store.settings)
 
+        Task { @MainActor [weak self] in
+            self?.switcherController.prewarm()
+        }
+
         updateManager.startDailySchedule(
             settingsProvider: { [weak self] in
                 self?.store.settings ?? .defaultSettings

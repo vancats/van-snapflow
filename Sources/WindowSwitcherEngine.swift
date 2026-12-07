@@ -26,6 +26,67 @@ final class WindowSwitcherEngine: @unchecked Sendable {
         "Spotlight", "SystemUIServer", "loginwindow",
     ]
 
+    private let cacheLock = NSLock()
+    private var iconCache: [pid_t: NSImage] = [:]
+    private var thumbnailCache: [CGWindowID: NSImage] = [:]
+    private var fallbackIcon: NSImage?
+
+    private func cachedIcon(for app: NSRunningApplication) -> NSImage {
+        let pid = app.processIdentifier
+        cacheLock.lock()
+        if let cached = iconCache[pid] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+
+        let icon = app.icon ?? defaultFallbackIcon()
+        cacheLock.lock()
+        iconCache[pid] = icon
+        cacheLock.unlock()
+        return icon
+    }
+
+    private func defaultFallbackIcon() -> NSImage {
+        cacheLock.lock()
+        if let existing = fallbackIcon {
+            cacheLock.unlock()
+            return existing
+        }
+        cacheLock.unlock()
+
+        let icon = NSWorkspace.shared.icon(forFile: "/Applications")
+        cacheLock.lock()
+        fallbackIcon = icon
+        cacheLock.unlock()
+        return icon
+    }
+
+    private func cachedThumbnail(for windowID: CGWindowID) -> NSImage? {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return thumbnailCache[windowID]
+    }
+
+    private func storeThumbnail(_ image: NSImage, for windowID: CGWindowID) {
+        cacheLock.lock()
+        thumbnailCache[windowID] = image
+        cacheLock.unlock()
+    }
+
+    private func pruneCaches(activePIDs: Set<pid_t>, activeWindowIDs: Set<CGWindowID>, pruneThumbnailsStrictly: Bool) {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if iconCache.count > activePIDs.count + 8 {
+            iconCache = iconCache.filter { activePIDs.contains($0.key) }
+        }
+        if pruneThumbnailsStrictly {
+            thumbnailCache = thumbnailCache.filter { activeWindowIDs.contains($0.key) }
+        } else if thumbnailCache.count > 64 {
+            thumbnailCache = thumbnailCache.filter { activeWindowIDs.contains($0.key) }
+        }
+    }
+
     func listWindows(includeHidden: Bool = false) -> [SwitchableWindow] {
         let options: CGWindowListOption = includeHidden
             ? [.excludeDesktopElements]
@@ -35,9 +96,13 @@ final class WindowSwitcherEngine: @unchecked Sendable {
         }
 
         let selfPID = ProcessInfo.processInfo.processIdentifier
-        var runningApps: [pid_t: NSRunningApplication] = [:]
-        for app in NSWorkspace.shared.runningApplications {
-            runningApps[app.processIdentifier] = app
+        let allRunningApps = NSWorkspace.shared.runningApplications
+        var runningApps: [pid_t: NSRunningApplication] = Dictionary(minimumCapacity: allRunningApps.count)
+        var activePIDs = Set<pid_t>(minimumCapacity: allRunningApps.count)
+        for app in allRunningApps {
+            let pid = app.processIdentifier
+            runningApps[pid] = app
+            activePIDs.insert(pid)
         }
 
         var results: [SwitchableWindow] = []
@@ -76,7 +141,8 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             }
 
             let appName = app.localizedName ?? (ownerName.isEmpty ? "App" : ownerName)
-            let icon = app.icon ?? NSWorkspace.shared.icon(forFile: "/Applications")
+            let icon = cachedIcon(for: app)
+            let cachedThumb = isHiddenOrMin ? nil : cachedThumbnail(for: winID)
 
             seenIDs.insert(winID)
             seenPIDs.insert(pid)
@@ -88,13 +154,13 @@ final class WindowSwitcherEngine: @unchecked Sendable {
                 bounds: bounds,
                 appIcon: icon,
                 isHiddenOrMinimized: isHiddenOrMin,
-                thumbnail: nil
+                thumbnail: cachedThumb
             ))
         }
 
         // Ensure every Cmd+H hidden regular app appears even if CGWindowList omitted its windows.
         if includeHidden {
-            for app in NSWorkspace.shared.runningApplications {
+            for app in allRunningApps {
                 let pid = app.processIdentifier
                 guard pid != selfPID,
                       app.activationPolicy == .regular,
@@ -104,7 +170,7 @@ final class WindowSwitcherEngine: @unchecked Sendable {
                 }
                 let syntheticID = CGWindowID(0x8000_0000 | UInt32(bitPattern: pid))
                 let appName = app.localizedName ?? "App"
-                let icon = app.icon ?? NSWorkspace.shared.icon(forFile: "/Applications")
+                let icon = cachedIcon(for: app)
                 seenPIDs.insert(pid)
                 results.append(SwitchableWindow(
                     id: syntheticID,
@@ -119,38 +185,60 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             }
         }
 
+        pruneCaches(
+            activePIDs: activePIDs,
+            activeWindowIDs: seenIDs,
+            pruneThumbnailsStrictly: includeHidden
+        )
+
         return results
     }
 
     func captureThumbnails(
         for windows: [SwitchableWindow],
-        onUpdate: @escaping @MainActor (CGWindowID, NSImage) -> Void
+        scale: CGFloat = 1.0,
+        hasPermission: Bool = PermissionHelper.isScreenRecordingGranted,
+        onBatchUpdate: @escaping @MainActor ([CGWindowID: NSImage]) -> Void
     ) -> Task<Void, Never>? {
         let onScreenWindows = windows.filter { !$0.isHiddenOrMinimized }
-        guard PermissionHelper.isScreenRecordingGranted, !onScreenWindows.isEmpty else {
+        guard hasPermission, !onScreenWindows.isEmpty else {
             return nil
         }
 
-        let targetIDs = Set(onScreenWindows.map(\.id))
+        var orderMap: [CGWindowID: Int] = Dictionary(minimumCapacity: onScreenWindows.count)
+        for (idx, win) in onScreenWindows.enumerated() {
+            orderMap[win.id] = idx
+        }
+        let targetW = min(520, max(320, Int(round(216.0 * scale * 2.0))))
+        let maxConcurrency = 4
 
-        return Task.detached(priority: .userInitiated) {
+        return Task.detached(priority: .userInitiated) { [weak self] in
             guard #available(macOS 14.0, *) else { return }
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(
                     false,
                     onScreenWindowsOnly: true
                 )
-                let scWindows = content.windows.filter { targetIDs.contains($0.windowID) }
+                if Task.isCancelled { return }
+
+                let orderedSCWindows = content.windows
+                    .filter { orderMap[$0.windowID] != nil }
+                    .sorted { (orderMap[$0.windowID] ?? Int.max) < (orderMap[$1.windowID] ?? Int.max) }
+                guard !orderedSCWindows.isEmpty else { return }
 
                 await withTaskGroup(of: (CGWindowID, NSImage?).self) { group in
-                    for scWin in scWindows {
+                    var nextIndex = 0
+
+                    func enqueueNext(into group: inout TaskGroup<(CGWindowID, NSImage?)>) {
+                        guard nextIndex < orderedSCWindows.count, !Task.isCancelled else { return }
+                        let scWin = orderedSCWindows[nextIndex]
+                        nextIndex += 1
                         group.addTask {
                             if Task.isCancelled { return (scWin.windowID, nil) }
                             let filter = SCContentFilter(desktopIndependentWindow: scWin)
                             let cfg = SCStreamConfiguration()
                             let aspect = scWin.frame.height > 0 ? scWin.frame.width / scWin.frame.height : 1.6
-                            let targetW = 640
-                            let targetH = max(200, min(480, Int(Double(targetW) / max(0.5, aspect))))
+                            let targetH = max(140, min(360, Int(round(Double(targetW) / max(0.5, aspect)))))
                             cfg.width = targetW
                             cfg.height = targetH
                             cfg.scalesToFit = true
@@ -170,15 +258,38 @@ final class WindowSwitcherEngine: @unchecked Sendable {
                         }
                     }
 
+                    for _ in 0..<min(maxConcurrency, orderedSCWindows.count) {
+                        enqueueNext(into: &group)
+                    }
+
+                    var pendingBatch: [CGWindowID: NSImage] = [:]
+                    var lastFlushNs = DispatchTime.now().uptimeNanoseconds
+                    let flushIntervalNs: UInt64 = 45_000_000 // 45ms
+
                     for await (wid, image) in group {
                         if Task.isCancelled { break }
+                        enqueueNext(into: &group)
+
                         if let image {
-                            await onUpdate(wid, image)
+                            self?.storeThumbnail(image, for: wid)
+                            pendingBatch[wid] = image
                         }
+
+                        let nowNs = DispatchTime.now().uptimeNanoseconds
+                        if !pendingBatch.isEmpty && (pendingBatch.count >= maxConcurrency || nowNs &- lastFlushNs >= flushIntervalNs) {
+                            let batchToSend = pendingBatch
+                            pendingBatch.removeAll(keepingCapacity: true)
+                            lastFlushNs = nowNs
+                            await onBatchUpdate(batchToSend)
+                        }
+                    }
+
+                    if !Task.isCancelled, !pendingBatch.isEmpty {
+                        await onBatchUpdate(pendingBatch)
                     }
                 }
             } catch {
-                // Gracefully keep app icon fallback if ScreenCaptureKit fails.
+                // Gracefully keep app icon or cached thumbnail fallback if ScreenCaptureKit fails.
             }
         }
     }

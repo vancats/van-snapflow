@@ -18,7 +18,7 @@ enum UpdateCheckOutcome: Sendable {
 
 final class UpdateManager {
     private static let lastCheckKey = "SnapFlow.lastUpdateCheckTimestamp"
-    private static let checkInterval: TimeInterval = 24 * 60 * 60
+    private static let checkInterval: TimeInterval = 60 * 60
     private static let expectedBundleID = "me.vancats.snapflow"
     private static let appBundleName = "SnapFlow.app"
 
@@ -93,7 +93,7 @@ final class UpdateManager {
             self?.runScheduledCheckIfDue(settingsProvider: settingsProvider, onUpdateFound: onUpdateFound)
         }
 
-        schedulerTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+        schedulerTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             self?.runScheduledCheckIfDue(settingsProvider: settingsProvider, onUpdateFound: onUpdateFound)
         }
     }

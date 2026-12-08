@@ -437,7 +437,7 @@ struct PreferencesView: View {
             sectionCard(title: "软件更新") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("每天自动检查一次更新")
+                        Text("每小时自动检查一次更新")
                             .font(.system(size: 13))
                         Spacer()
                         Toggle("", isOn: $store.settings.autoCheckUpdates)

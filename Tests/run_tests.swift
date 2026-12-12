@@ -10,6 +10,7 @@ enum SnapFlowTests {
         testThirdsCycling()
         testCocoaToAXConversion()
         testSettingsSerializationAndConflict()
+        testWindowMRUOrdering()
         testUpdateManagerParsingAndVersionCompare()
         print("All SnapFlow self-tests passed!")
     }
@@ -182,6 +183,31 @@ enum SnapFlowTests {
         expect(conflict == .halfLeft, "Conflict detection should identify halfLeft")
         let noConflict = def.conflictingAction(for: WindowAction.halfLeft.defaultKeyCombo, excluding: .halfLeft)
         expect(noConflict == nil, "Conflict detection should ignore self")
+    }
+
+    static func testWindowMRUOrdering() {
+        var tracker = WindowMRUTracker()
+        let z: CGWindowID = 10
+        let a: CGWindowID = 20
+        let b: CGWindowID = 30
+
+        // Initial order from CGWindowList: [Z, A, B] with Z focused
+        let s1 = tracker.sort([z, a, b], id: { $0 }, focusedWindowID: z)
+        expect(s1 == [z, a, b], "Initial MRU order should be [Z, A, B]")
+
+        // User switches from Z -> Chrome A. macOS Z-order pulls both Chrome windows to front: [A, B, Z].
+        tracker.recordFocus(a)
+        let s2 = tracker.sort([a, b, z], id: { $0 }, focusedWindowID: a)
+        expect(s2 == [a, z, b], "After Z -> A, MRU must stay [A, Z, B] despite CGWindowList [A, B, Z]")
+
+        // User switches back to Z
+        tracker.recordFocus(z)
+        let s3 = tracker.sort([z, a, b], id: { $0 }, focusedWindowID: z)
+        expect(s3 == [z, a, b], "After A -> Z, MRU should be [Z, A, B]")
+
+        // User clicks Chrome B directly with mouse -> B becomes focused
+        let s4 = tracker.sort([b, a, z], id: { $0 }, focusedWindowID: b)
+        expect(s4 == [b, z, a], "Direct mouse focus on B should produce [B, Z, A]")
     }
 
     static func testUpdateManagerParsingAndVersionCompare() {

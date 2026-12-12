@@ -33,6 +33,74 @@ final class WindowSwitcherEngine: @unchecked Sendable {
     private var iconCache: [pid_t: NSImage] = [:]
     private var thumbnailCache: [CGWindowID: NSImage] = [:]
     private var fallbackIcon: NSImage?
+    private var mruTracker = WindowMRUTracker()
+    private var lastSelfSwitchUptimeNs: UInt64 = 0
+    private var workspaceObserver: NSObjectProtocol?
+
+    func startTrackingFocus() {
+        guard workspaceObserver == nil else { return }
+        // Seed initial frontmost window
+        if let wid = frontmostFocusedWindowID() {
+            recordWindowFocus(wid)
+        }
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self,
+                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+                return
+            }
+            // Skip if SnapFlow itself just switched focus within the last 250ms to avoid race with AX raise.
+            self.cacheLock.lock()
+            let elapsedNs = DispatchTime.now().uptimeNanoseconds &- self.lastSelfSwitchUptimeNs
+            self.cacheLock.unlock()
+            if elapsedNs < 250_000_000 { return }
+
+            let pid = app.processIdentifier
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self, let wid = self.focusedWindowID(for: pid) else { return }
+                self.recordWindowFocus(wid)
+            }
+        }
+    }
+
+    private func recordWindowFocus(_ windowID: CGWindowID, isSelfSwitch: Bool = false) {
+        cacheLock.lock()
+        mruTracker.recordFocus(windowID)
+        if isSelfSwitch {
+            lastSelfSwitchUptimeNs = DispatchTime.now().uptimeNanoseconds
+        }
+        cacheLock.unlock()
+    }
+
+    private func frontmostFocusedWindowID() -> CGWindowID? {
+        guard let frontApp = NSWorkspace.shared.frontmostApplication,
+              frontApp.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            return nil
+        }
+        return focusedWindowID(for: frontApp.processIdentifier)
+    }
+
+    private func focusedWindowID(for pid: pid_t) -> CGWindowID? {
+        guard PermissionHelper.isAccessibilityTrusted else { return nil }
+        let appElement = AXUIElementCreateApplication(pid)
+        var winRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &winRef) != .success {
+            winRef = nil
+            AXUIElementCopyAttributeValue(appElement, kAXMainWindowAttribute as CFString, &winRef)
+        }
+        guard let val = winRef, CFGetTypeID(val) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        var wid: CGWindowID = 0
+        guard _AXUIElementGetWindow(val as! AXUIElement, &wid) == .success, wid != 0 else {
+            return nil
+        }
+        return wid
+    }
 
     private func cachedIcon(for app: NSRunningApplication) -> NSImage {
         let pid = app.processIdentifier
@@ -194,7 +262,17 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             pruneThumbnailsStrictly: includeHidden
         )
 
-        return results
+        let currentFocusedID = frontmostFocusedWindowID()
+        cacheLock.lock()
+        let ordered = mruTracker.sort(
+            results,
+            id: \.id,
+            focusedWindowID: currentFocusedID,
+            pruneMissing: includeHidden
+        )
+        cacheLock.unlock()
+
+        return ordered
     }
 
     func captureThumbnails(
@@ -298,6 +376,7 @@ final class WindowSwitcherEngine: @unchecked Sendable {
     }
 
     func focusWindow(_ item: SwitchableWindow) {
+        recordWindowFocus(item.id, isSelfSwitch: true)
         let app = NSRunningApplication(processIdentifier: item.pid)
         let appElement = AXUIElementCreateApplication(item.pid)
         let wasHidden = app?.isHidden == true || item.isHiddenOrMinimized

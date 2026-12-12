@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         applySettings(store.settings)
+        switcherEngine.startTrackingFocus()
 
         Task { @MainActor [weak self] in
             self?.switcherController.prewarm()

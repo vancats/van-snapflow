@@ -325,6 +325,45 @@ enum WindowLayoutCalculator {
     }
 }
 
+/// Tracks per-window Most-Recently-Used (MRU) focus order independently of macOS app-grouped Z-order.
+struct WindowMRUTracker: Sendable {
+    private(set) var order: [CGWindowID] = []
+
+    mutating func recordFocus(_ windowID: CGWindowID) {
+        if let idx = order.firstIndex(of: windowID) {
+            if idx == 0 { return }
+            order.remove(at: idx)
+        }
+        order.insert(windowID, at: 0)
+    }
+
+    mutating func sort<T>(
+        _ items: [T],
+        id: (T) -> CGWindowID,
+        focusedWindowID: CGWindowID? = nil,
+        pruneMissing: Bool = false
+    ) -> [T] {
+        let presentIDs = Set(items.map(id))
+        if let focused = focusedWindowID, presentIDs.contains(focused) {
+            recordFocus(focused)
+        }
+        for item in items {
+            let wid = id(item)
+            if !order.contains(wid) {
+                order.append(wid)
+            }
+        }
+        if pruneMissing || order.count > 128 {
+            order.removeAll { !presentIDs.contains($0) }
+        }
+        var rank: [CGWindowID: Int] = Dictionary(minimumCapacity: order.count)
+        for (i, wid) in order.enumerated() {
+            rank[wid] = i
+        }
+        return items.sorted { (rank[id($0)] ?? Int.max) < (rank[id($1)] ?? Int.max) }
+    }
+}
+
 enum KeyCodeMapper {
     private static let keyNames: [UInt32: String] = [
         UInt32(kVK_ANSI_A): "A", UInt32(kVK_ANSI_B): "B", UInt32(kVK_ANSI_C): "C",

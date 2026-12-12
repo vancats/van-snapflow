@@ -4,6 +4,9 @@ import CoreGraphics
 import Foundation
 import ScreenCaptureKit
 
+@_silgen_name("_AXUIElementGetWindow")
+private func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
+
 struct SwitchableWindow: Identifiable {
     let id: CGWindowID
     let pid: pid_t
@@ -302,38 +305,41 @@ final class WindowSwitcherEngine: @unchecked Sendable {
         if wasHidden {
             AXUIElementSetAttributeValue(appElement, kAXHiddenAttribute as CFString, kCFBooleanFalse)
             app?.unhide()
+            if let bundleURL = app?.bundleURL {
+                let cfg = NSWorkspace.OpenConfiguration()
+                cfg.activates = true
+                cfg.hides = false
+                NSWorkspace.shared.openApplication(at: bundleURL, configuration: cfg) { _, _ in }
+            }
         }
 
-        AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        app?.activate(options: [.activateAllWindows])
-
-        if wasHidden, let bundleURL = app?.bundleURL {
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = true
-            cfg.hides = false
-            NSWorkspace.shared.openApplication(at: bundleURL, configuration: cfg) { _, _ in }
+        guard PermissionHelper.isAccessibilityTrusted else {
+            app?.activate()
+            return
         }
-
-        guard PermissionHelper.isAccessibilityTrusted else { return }
 
         var axWindows = fetchAXWindows(of: appElement)
         if axWindows.isEmpty && wasHidden {
             Thread.sleep(forTimeInterval: 0.04)
             axWindows = fetchAXWindows(of: appElement)
         }
-        guard !axWindows.isEmpty else { return }
 
-        let targetWindow = findMatchingAXWindow(for: item, in: axWindows) ?? axWindows.first
-        guard let targetWindow else { return }
-
-        var minimizedRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, &minimizedRef) == .success,
-           let minimized = minimizedRef as? Bool, minimized {
-            AXUIElementSetAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        if let targetWindow = findMatchingAXWindow(for: item, in: axWindows) ?? axWindows.first {
+            var minimizedRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, &minimizedRef) == .success,
+               let minimized = minimizedRef as? Bool, minimized {
+                AXUIElementSetAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            }
+            AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
+            AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
+            app?.activate()
+            AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
+            AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
+        } else {
+            app?.activate()
+            AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         }
-        AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
-        AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
-        AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
     private func fetchAXWindows(of appElement: AXUIElement) -> [AXUIElement] {
@@ -375,6 +381,15 @@ final class WindowSwitcherEngine: @unchecked Sendable {
         for item: SwitchableWindow,
         in axWindows: [AXUIElement]
     ) -> AXUIElement? {
+        // Primary: exact CGWindowID match via _AXUIElementGetWindow (100% accurate even for overlapping windows).
+        for win in axWindows {
+            var wid: CGWindowID = 0
+            if _AXUIElementGetWindow(win, &wid) == .success, wid == item.id {
+                return win
+            }
+        }
+
+        // Fallback: score by title match + exact geometric distance.
         var bestWindow: AXUIElement?
         var bestScore = Int.min
 
@@ -383,20 +398,23 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             var titleRef: CFTypeRef?
             if AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &titleRef) == .success,
                let title = titleRef as? String,
-               !item.windowTitle.isEmpty,
-               title == item.windowTitle {
-                score += 100
+               !item.windowTitle.isEmpty {
+                if title == item.windowTitle {
+                    score += 1000
+                } else if title.contains(item.windowTitle) || item.windowTitle.contains(title) {
+                    score += 400
+                }
             }
 
             if let frame = axFrame(of: win) {
-                let dx = abs(frame.origin.x - item.bounds.origin.x)
-                let dy = abs(frame.origin.y - item.bounds.origin.y)
-                let dw = abs(frame.width - item.bounds.width)
-                let dh = abs(frame.height - item.bounds.height)
-                if dx <= 8 && dy <= 8 && dw <= 8 && dh <= 8 {
-                    score += 80
-                } else if dx <= 30 && dy <= 30 {
-                    score += 30
+                let delta = Int(
+                    abs(frame.origin.x - item.bounds.origin.x)
+                    + abs(frame.origin.y - item.bounds.origin.y)
+                    + abs(frame.width - item.bounds.width)
+                    + abs(frame.height - item.bounds.height)
+                )
+                if delta <= 32 {
+                    score += max(1, 300 - delta * 8)
                 }
             }
 

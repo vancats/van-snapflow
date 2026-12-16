@@ -176,6 +176,25 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             activePIDs.insert(pid)
         }
 
+        // When listing hidden/minimized windows, query real standard AX windows per regular app
+        // so off-screen helper/popup/omnibox/500x500 ghost windows are filtered out accurately.
+        var axStandardWindowIDsByPID: [pid_t: Set<CGWindowID>] = [:]
+        var axTitleByWindowID: [CGWindowID: String] = [:]
+        var axQueriedPIDs = Set<pid_t>()
+        if includeHidden && PermissionHelper.isAccessibilityTrusted {
+            for app in allRunningApps where app.activationPolicy == .regular && app.processIdentifier != selfPID {
+                let pid = app.processIdentifier
+                let snapshot = queryStandardAXWindows(for: pid)
+                if snapshot.succeeded {
+                    axQueriedPIDs.insert(pid)
+                    axStandardWindowIDsByPID[pid] = snapshot.windowIDs
+                    for (wid, title) in snapshot.titles {
+                        axTitleByWindowID[wid] = title
+                    }
+                }
+            }
+        }
+
         var results: [SwitchableWindow] = []
         var seenIDs = Set<CGWindowID>()
         var seenPIDs = Set<pid_t>()
@@ -204,11 +223,26 @@ final class WindowSwitcherEngine: @unchecked Sendable {
 
             let isOnscreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? false
             let isHiddenOrMin = app.isHidden || !isOnscreen
-            let title = (info[kCGWindowName as String] as? String) ?? ""
+            let cgTitle = (info[kCGWindowName as String] as? String) ?? ""
+            let axTitle = axTitleByWindowID[winID] ?? ""
+            let title = cgTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? axTitle : cgTitle
 
-            // Off-screen helper/ghost windows without a title from non-hidden apps are usually invisible placeholders.
-            if includeHidden && !isOnscreen && !app.isHidden && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                continue
+            if includeHidden && !isOnscreen {
+                if axQueriedPIDs.contains(pid) {
+                    // Authoritative filter: only keep off-screen windows that are real AX standard windows.
+                    guard axStandardWindowIDsByPID[pid]?.contains(winID) == true else {
+                        continue
+                    }
+                } else {
+                    // Fallback when AX isn't available: drop small popups, untitled ghosts, and 500x500 placeholders.
+                    let isPlaceholder500 = Int(bounds.width) == 500 && Int(bounds.height) == 500
+                    if bounds.width < 200 || bounds.height < 160 || isPlaceholder500 {
+                        continue
+                    }
+                    if !app.isHidden && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        continue
+                    }
+                }
             }
 
             let appName = app.localizedName ?? (ownerName.isEmpty ? "App" : ownerName)
@@ -428,6 +462,43 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             return []
         }
         return axWindows
+    }
+
+    private func queryStandardAXWindows(for pid: pid_t) -> (succeeded: Bool, windowIDs: Set<CGWindowID>, titles: [CGWindowID: String]) {
+        let appElement = AXUIElementCreateApplication(pid)
+        var windowsRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+              let axWindows = windowsRef as? [AXUIElement] else {
+            return (false, [], [:])
+        }
+
+        var ids = Set<CGWindowID>()
+        var titles: [CGWindowID: String] = [:]
+        for win in axWindows {
+            var subroleRef: CFTypeRef?
+            let subrole: String
+            if AXUIElementCopyAttributeValue(win, kAXSubroleAttribute as CFString, &subroleRef) == .success,
+               let s = subroleRef as? String {
+                subrole = s
+            } else {
+                subrole = ""
+            }
+            // Only keep real user windows (standard windows or dialogs); exclude tooltips, popups, helper layers.
+            if !subrole.isEmpty && subrole != (kAXStandardWindowSubrole as String) && subrole != (kAXDialogSubrole as String) {
+                continue
+            }
+
+            var wid: CGWindowID = 0
+            guard _AXUIElementGetWindow(win, &wid) == .success, wid != 0 else { continue }
+            ids.insert(wid)
+
+            var titleRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &titleRef) == .success,
+               let t = titleRef as? String, !t.isEmpty {
+                titles[wid] = t
+            }
+        }
+        return (true, ids, titles)
     }
 
     @discardableResult

@@ -27,6 +27,7 @@ mkdir -p "$BUILD_DIR" "$MACOS_DIR" "$RESOURCES_DIR"
 if [[ "$RUN_TESTS" == "1" ]]; then
   echo "[0/5] Running unit tests..."
   swiftc \
+    -target arm64-apple-macosx14.0 \
     -parse-as-library \
     -framework AppKit \
     -framework Carbon \
@@ -41,6 +42,7 @@ fi
 echo "[1/5] Compiling Swift sources (v${VERSION})..."
 swiftc \
   -O \
+  -target arm64-apple-macosx14.0 \
   -parse-as-library \
   -framework AppKit \
   -framework Carbon \

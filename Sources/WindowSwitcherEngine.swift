@@ -263,13 +263,14 @@ final class WindowSwitcherEngine: @unchecked Sendable {
             ))
         }
 
-        // Ensure every Cmd+H hidden regular app appears even if CGWindowList omitted its windows.
+        // Ensure every running regular app appears in "all windows" mode (e.g. Cmd+H hidden,
+        // living on another Space where AXWindows is empty, or running with all windows closed).
         if includeHidden {
             for app in allRunningApps {
                 let pid = app.processIdentifier
                 guard pid != selfPID,
                       app.activationPolicy == .regular,
-                      app.isHidden,
+                      !app.isTerminated,
                       !seenPIDs.contains(pid) else {
                     continue
                 }

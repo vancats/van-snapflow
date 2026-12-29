@@ -337,6 +337,12 @@ struct WindowMRUTracker: Sendable {
         order.insert(windowID, at: 0)
     }
 
+    mutating func recordBehindFront(_ windowID: CGWindowID) {
+        if order.contains(windowID) { return }
+        let idx = min(1, order.count)
+        order.insert(windowID, at: idx)
+    }
+
     mutating func sort<T>(
         _ items: [T],
         id: (T) -> CGWindowID,
@@ -347,12 +353,27 @@ struct WindowMRUTracker: Sendable {
         if let focused = focusedWindowID, presentIDs.contains(focused) {
             recordFocus(focused)
         }
+
+        // Insert unseen windows relative to their nearest preceding known neighbor in CGWindowList order,
+        // so newly launched apps (e.g. opened via QuickBar right before clicking another app) land near the front
+        // instead of dropping to the very end.
+        var lastKnownID: CGWindowID? = nil
         for item in items {
             let wid = id(item)
-            if !order.contains(wid) {
-                order.append(wid)
+            if order.contains(wid) {
+                lastKnownID = wid
+            } else {
+                if let anchor = lastKnownID, let anchorIdx = order.firstIndex(of: anchor) {
+                    order.insert(wid, at: anchorIdx + 1)
+                } else if order.isEmpty {
+                    order.append(wid)
+                } else {
+                    order.insert(wid, at: 0)
+                }
+                lastKnownID = wid
             }
         }
+
         if pruneMissing || order.count > 128 {
             order.removeAll { !presentIDs.contains($0) }
         }

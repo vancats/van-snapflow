@@ -208,6 +208,12 @@ enum SnapFlowTests {
         // User clicks Chrome B directly with mouse -> B becomes focused
         let s4 = tracker.sort([b, a, z], id: { $0 }, focusedWindowID: b)
         expect(s4 == [b, z, a], "Direct mouse focus on B should produce [B, Z, A]")
+
+        // Newly launched app (Calendar = 40) opened via QuickBar, then user clicks Z before MRU saw Calendar.
+        // CGWindowList has [Z, Calendar, B, A]. Calendar should land at index 1 (second), not at the very end.
+        let cal: CGWindowID = 40
+        let s5 = tracker.sort([z, cal, b, a], id: { $0 }, focusedWindowID: z)
+        expect(s5 == [z, cal, b, a], "Newly opened Calendar should be second behind Z, got \(s5)")
     }
 
     static func testUpdateManagerParsingAndVersionCompare() {

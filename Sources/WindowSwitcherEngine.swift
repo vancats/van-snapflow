@@ -61,8 +61,23 @@ final class WindowSwitcherEngine: @unchecked Sendable {
 
             let pid = app.processIdentifier
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-                guard let self, let wid = self.focusedWindowID(for: pid) else { return }
-                self.recordWindowFocus(wid)
+                guard let self else { return }
+                // Newly launched apps may create their main window slightly after activation;
+                // retry briefly so cold-launched apps still get recorded in MRU.
+                for attempt in 0..<12 {
+                    if let wid = self.focusedWindowID(for: pid) {
+                        let stillFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+                        if stillFront {
+                            self.recordWindowFocus(wid)
+                        } else {
+                            self.recordWindowBehindFront(wid)
+                        }
+                        return
+                    }
+                    if attempt < 11 {
+                        Thread.sleep(forTimeInterval: 0.1)
+                    }
+                }
             }
         }
     }
@@ -73,6 +88,12 @@ final class WindowSwitcherEngine: @unchecked Sendable {
         if isSelfSwitch {
             lastSelfSwitchUptimeNs = DispatchTime.now().uptimeNanoseconds
         }
+        cacheLock.unlock()
+    }
+
+    private func recordWindowBehindFront(_ windowID: CGWindowID) {
+        cacheLock.lock()
+        mruTracker.recordBehindFront(windowID)
         cacheLock.unlock()
     }
 

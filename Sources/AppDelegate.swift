@@ -76,7 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         )
 
-        if !PermissionHelper.isAccessibilityTrusted {
+        let isLaunchAgent = ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == LaunchAtLoginStore.label
+        if !isLaunchAgent && !PermissionHelper.isAccessibilityTrusted {
             openPreferences()
         }
     }
